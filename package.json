@@ -11,8 +11,6 @@
     "test": "jest"
   },
   "dependencies": {
-    "@firebase/app": "^0.14.11",
-    "@firebase/firestore": "^4.14.0",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-google-signin/google-signin": "^16.1.2",
     "@react-navigation/bottom-tabs": "^6.5.20",
@@ -29,7 +27,7 @@
     "lucide-react-native": "^1.14.0",
     "react": "19.1.0",
     "react-native": "0.81.5",
-    "react-native-android-widget": "^0.18.0",
+    "react-native-android-widget": "^0.21.0",
     "react-native-safe-area-context": "~5.6.0",
     "react-native-screens": "~4.16.0",
     "react-native-svg": "15.12.1"
