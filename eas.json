@@ -10,7 +10,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyAJxUgFdrKXqQ-ZT6sL8GwirGe0wdw-X-o",
+        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyB8nRaE9Tm8C7ncRz3FfQrrE3GL8OjvCrY",
         "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN": "quranhackathon.firebaseapp.com",
         "EXPO_PUBLIC_FIREBASE_PROJECT_ID": "quranhackathon",
         "EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET": "quranhackathon.firebasestorage.app",
@@ -25,7 +25,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyAJxUgFdrKXqQ-ZT6sL8GwirGe0wdw-X-o",
+        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyB8nRaE9Tm8C7ncRz3FfQrrE3GL8OjvCrY",
         "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN": "quranhackathon.firebaseapp.com",
         "EXPO_PUBLIC_FIREBASE_PROJECT_ID": "quranhackathon",
         "EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET": "quranhackathon.firebasestorage.app",
@@ -39,7 +39,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyAJxUgFdrKXqQ-ZT6sL8GwirGe0wdw-X-o",
+        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyB8nRaE9Tm8C7ncRz3FfQrrE3GL8OjvCrY",
         "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN": "quranhackathon.firebaseapp.com",
         "EXPO_PUBLIC_FIREBASE_PROJECT_ID": "quranhackathon",
         "EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET": "quranhackathon.firebasestorage.app",
