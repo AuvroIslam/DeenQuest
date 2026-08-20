@@ -357,9 +357,9 @@ export default function QuranReadingSession({ surahName, surahNumber, startAyah,
           arabic={bmModalVerse.arabic}
           translation={bmModalVerse.translation}
           onClose={() => setBmModalVerse(null)}
-          onSaved={() => {
+          onSaved={(added) => {
             const vk = bmModalVerse.verseKey;
-            setBookmarked((prev) => ({ ...prev, [vk]: true }));
+            setBookmarked((prev) => ({ ...prev, [vk]: added }));
             setBmModalVerse(null);
           }}
         />

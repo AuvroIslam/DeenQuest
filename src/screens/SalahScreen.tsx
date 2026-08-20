@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from '@react-navigation/native';
 import {
-  Bell, BellOff, Check, ChevronRight, Clock, MapPin, Navigation, Search, Settings, X,
+  AlarmClock, Bell, BellOff, Check, ChevronRight, Clock, MapPin, Navigation, Search, Settings, X,
 } from 'lucide-react-native';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
@@ -9,10 +9,11 @@ import {
   ScrollView, StyleSheet, Switch, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import PrayerAlarmSheet from '../components/PrayerAlarmSheet';
 import { useTheme } from '../context/ThemeContext';
 import { geocodeCity, getDeviceLocation } from '../lib/location';
 import {
-  DEFAULT_SETTINGS, getPrayerLocation, getPrayerSettings, PrayerSettings,
+  type AlarmRule, DEFAULT_SETTINGS, getPrayerLocation, getPrayerSettings, PrayerSettings,
   setPrayerLocation, setPrayerSettings,
 } from '../lib/prayer-storage';
 import { syncPrayerData } from '../lib/prayer-sync';
@@ -51,6 +52,7 @@ export default function SalahScreen() {
   const [now, setNow] = useState(new Date());
   const [settings, setSettings] = useState<PrayerSettings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [alarmFor, setAlarmForPrayer] = useState<PrayerWindow | null>(null);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const load = useCallback(async (force = false) => {
@@ -206,6 +208,17 @@ export default function SalahScreen() {
                       <Text style={styles.upcomingText}>Upcoming</Text>
                     )}
                     {muted ? <BellOff size={14} color={colors.textMuted} /> : <Bell size={14} color={colors.primary} />}
+                    <Pressable
+                      onPress={() => setAlarmForPrayer(w)}
+                      hitSlop={8}
+                      style={[styles.alarmBtn, settings.alarms?.[w.name] && styles.alarmBtnOn]}
+                      accessibilityLabel={`Set an alarm for ${w.name}`}
+                    >
+                      <AlarmClock size={13} color={settings.alarms?.[w.name] ? '#fff' : colors.primary} />
+                      <Text style={[styles.alarmBtnText, settings.alarms?.[w.name] && styles.alarmBtnTextOn]}>
+                        {settings.alarms?.[w.name] ? 'On' : 'Alarm'}
+                      </Text>
+                    </Pressable>
                   </View>
                 </View>
               );
@@ -216,6 +229,23 @@ export default function SalahScreen() {
             Times from Aladhan · {CALC_METHODS.find((m) => m.id === settings.method)?.name}
           </Text>
         </ScrollView>
+      )}
+
+      {alarmFor && (
+        <PrayerAlarmSheet
+          name={alarmFor.name}
+          start={alarmFor.start}
+          end={alarmFor.end}
+          current={settings.alarms?.[alarmFor.name]}
+          onClose={() => setAlarmForPrayer(null)}
+          onChoose={(rule: AlarmRule | null) => {
+            const nextAlarms = { ...(settings.alarms ?? {}) };
+            if (rule) nextAlarms[alarmFor.name] = rule;
+            else delete nextAlarms[alarmFor.name];
+            setAlarmForPrayer(null);
+            saveSettings({ ...settings, alarms: nextAlarms });
+          }}
+        />
       )}
 
       <SettingsSheet
@@ -452,7 +482,15 @@ function makeStyles(colors: AppColors) {
     prayerName: { color: colors.text, fontSize: 16, fontWeight: '700' },
     prayerNameHi: { color: colors.primary },
     prayerWindow: { color: colors.textMuted, fontSize: 12 },
-    prayerRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    prayerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    alarmBtn: {
+      flexDirection: 'row', alignItems: 'center', gap: 4,
+      backgroundColor: colors.primaryBg, borderRadius: RADIUS.full,
+      paddingHorizontal: 9, paddingVertical: 5,
+    },
+    alarmBtnText: { color: colors.primary, fontSize: 11, fontWeight: '700' },
+    alarmBtnOn: { backgroundColor: colors.primary },
+    alarmBtnTextOn: { color: '#fff' },
     statusPillActive: { backgroundColor: colors.primary, borderRadius: RADIUS.full, paddingHorizontal: 10, paddingVertical: 4 },
     statusPillActiveText: { color: '#fff', fontSize: 11, fontWeight: '800' },
     statusPillNext: { backgroundColor: colors.primaryBg, borderRadius: RADIUS.full, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: `${colors.primary}44` },

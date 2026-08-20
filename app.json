@@ -30,7 +30,8 @@
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.VIBRATE",
         "android.permission.RECEIVE_BOOT_COMPLETED",
-        "android.permission.POST_NOTIFICATIONS"
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.SCHEDULE_EXACT_ALARM"
       ],
       "googleServicesFile": "./google-services.json"
     },
@@ -40,7 +41,9 @@
         {
           "icon": "./assets/icon.png",
           "color": "#7C3AED",
-          "sounds": []
+          "sounds": [
+            "./assets/salah_alarm.wav"
+          ]
         }
       ],
       [
@@ -55,8 +58,8 @@
           "widgets": [
             {
               "name": "NextSalah",
-              "label": "DeenQuest — Next Prayer",
-              "minWidth": "180dp",
+              "label": "DeenQuest — Next Prayer (Dark)",
+              "minWidth": "110dp",
               "minHeight": "110dp",
               "description": "Countdown to the next prayer",
               "previewImage": "./assets/widget-preview-next.png",
@@ -66,14 +69,38 @@
               "resizeMode": "horizontal|vertical"
             },
             {
+              "name": "NextSalahLight",
+              "label": "DeenQuest — Next Prayer (Light)",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "description": "Countdown to the next prayer",
+              "previewImage": "./assets/widget-preview-next-light.png",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "updatePeriodMillis": 1800000,
+              "resizeMode": "horizontal|vertical"
+            },
+            {
               "name": "AllSalah",
-              "label": "DeenQuest — Prayer Times",
+              "label": "DeenQuest — Prayer Times (Dark)",
               "minWidth": "250dp",
-              "minHeight": "180dp",
+              "minHeight": "120dp",
               "description": "All 5 prayer times and next-prayer countdown",
               "previewImage": "./assets/widget-preview-all.png",
               "targetCellWidth": 4,
-              "targetCellHeight": 3,
+              "targetCellHeight": 2,
+              "updatePeriodMillis": 1800000,
+              "resizeMode": "horizontal|vertical"
+            },
+            {
+              "name": "AllSalahLight",
+              "label": "DeenQuest — Prayer Times (Light)",
+              "minWidth": "250dp",
+              "minHeight": "120dp",
+              "description": "All 5 prayer times and next-prayer countdown",
+              "previewImage": "./assets/widget-preview-all-light.png",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
               "updatePeriodMillis": 1800000,
               "resizeMode": "horizontal|vertical"
             }
@@ -81,7 +108,8 @@
         }
       ],
       "@react-native-google-signin/google-signin",
-      "expo-dev-client"
+      "expo-dev-client",
+      "./plugins/withAlarmQueries"
     ],
     "extra": {
       "eas": {

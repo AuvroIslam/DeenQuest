@@ -15,11 +15,25 @@ export interface PrayerLocation {
   label: string;
 }
 
+/**
+ * When an alarm fires, expressed relative to the prayer window rather than as a
+ * fixed clock time — so it follows the times as they drift through the year.
+ */
+export type AlarmRule = 'start+15' | 'end-30' | 'end-15';
+
+export const ALARM_RULES: { id: AlarmRule; label: string; hint: string }[] = [
+  { id: 'start+15', label: '15 min after it starts', hint: 'A nudge once the window opens' },
+  { id: 'end-30', label: '30 min before it ends', hint: 'Time left to pray unhurried' },
+  { id: 'end-15', label: '15 min before it ends', hint: 'Last call before the window closes' },
+];
+
 export interface PrayerSettings {
   method: number;
   madhab: number;
   notificationsEnabled: boolean;
   mutedPrayers: PrayerName[];
+  /** Per-prayer alarm rule; a missing entry means no alarm for that prayer. */
+  alarms: Partial<Record<PrayerName, AlarmRule>>;
 }
 
 export const DEFAULT_SETTINGS: PrayerSettings = {
@@ -27,6 +41,7 @@ export const DEFAULT_SETTINGS: PrayerSettings = {
   madhab: DEFAULT_MADHAB,
   notificationsEnabled: true,
   mutedPrayers: [],
+  alarms: {},
 };
 
 export async function getPrayerLocation(): Promise<PrayerLocation | null> {

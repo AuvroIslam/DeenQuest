@@ -1,5 +1,5 @@
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { BookOpen, ChevronRight, Clock, Flame, MapPin, Sunrise, Zap } from 'lucide-react-native';
+import { BookOpen, ChevronRight, Clock, Flame, MapPin, Zap } from 'lucide-react-native';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, Image, ImageBackground, Pressable, ScrollView, StyleSheet, Text, View,
@@ -148,7 +148,11 @@ export default function HomeScreen() {
         {/* Next prayer card */}
         <Pressable style={styles.prayerCard} onPress={() => navigation.navigate('Salah')}>
           <View style={styles.prayerIcon}>
-            <Sunrise size={22} color={colors.primary} />
+            <Image
+              source={require('../../assets/salah.png')}
+              style={styles.prayerIconImg}
+              resizeMode="contain"
+            />
           </View>
           {next ? (
             <View style={{ flex: 1 }}>
@@ -238,6 +242,8 @@ function makeStyles(colors: AppColors) {
       width: 46, height: 46, borderRadius: 14, backgroundColor: colors.primaryBg,
       alignItems: 'center', justifyContent: 'center',
     },
+    // Line-art asset is black, so tint it to follow the active theme.
+    prayerIconImg: { width: 28, height: 28, tintColor: colors.primary },
     prayerLabel: { color: colors.textMuted, fontSize: 10, fontWeight: '800', letterSpacing: 0.8 },
     prayerName: { color: colors.text, fontSize: 16, fontWeight: '700', marginTop: 1 },
     prayerRemain: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },

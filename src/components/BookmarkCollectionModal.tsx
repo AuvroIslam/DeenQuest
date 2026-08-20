@@ -16,7 +16,8 @@ interface Props {
   arabic: string;
   translation: string;
   onClose: () => void;
-  onSaved: () => void;
+  /** `added` is true when the bookmark was created, false when it was removed. */
+  onSaved: (added: boolean) => void;
 }
 
 const DEFAULT_ID = '__default__';
@@ -32,6 +33,7 @@ export default function BookmarkCollectionModal({
   const [newName, setNewName] = useState('');
   const [saving, setSaving] = useState(false);
   const [savePressed, setSavePressed] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     // Offer the user's existing collection names as quick options
@@ -55,17 +57,26 @@ export default function BookmarkCollectionModal({
   async function handleSave() {
     if (isNew && !newName.trim()) return;
     setSaving(true);
+    setError('');
     try {
       let collectionName: string | undefined;
       if (isNew && newName.trim()) collectionName = newName.trim();
       else if (selectedId !== DEFAULT_ID) collectionName = selectedId;
 
-      await toggleBookmark(uid, { verseKey, surahName, arabic, translation, collectionName });
+      // Firestore rejects `undefined` field values, so only send the key when
+      // there is an actual collection to record.
+      const added = await toggleBookmark(uid, {
+        verseKey,
+        surahName,
+        arabic,
+        translation,
+        ...(collectionName ? { collectionName } : {}),
+      });
       triggerHaptic(hapticsEnabled, 'light');
-      onSaved();
+      onSaved(added);
       onClose();
     } catch {
-      // keep modal open on failure
+      setError("Couldn't save this bookmark. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -118,6 +129,7 @@ export default function BookmarkCollectionModal({
       ...DEPTH.button,
     },
     saveBtnDisabled: { opacity: 0.5 },
+    error: { color: colors.error, fontSize: 13, marginTop: 8, textAlign: 'center' },
     saveBtnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
   }), [colors]);
 
@@ -193,6 +205,8 @@ export default function BookmarkCollectionModal({
                 style={styles.input}
               />
             )}
+
+            {error !== '' && <Text style={styles.error}>{error}</Text>}
 
             <Pressable
               style={[styles.saveBtn, (saving || (isNew && !newName.trim())) && styles.saveBtnDisabled, savePressed && DEPTH.buttonPressed]}

@@ -252,9 +252,13 @@ export default function QuranScreen() {
             arabic={bmModalVerse.arabic}
             translation={bmModalVerse.translation}
             onClose={() => setBmModalVerse(null)}
-            onSaved={() => {
+            onSaved={(added) => {
               const vk = bmModalVerse.verseKey;
-              setBookmarkedKeys((prev) => { const s = new Set(prev); s.add(vk); return s; });
+              setBookmarkedKeys((prev) => {
+                const s = new Set(prev);
+                if (added) s.add(vk); else s.delete(vk);
+                return s;
+              });
               setBmModalVerse(null);
             }}
           />

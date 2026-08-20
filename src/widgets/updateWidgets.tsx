@@ -1,10 +1,8 @@
-import React from 'react';
 import { Platform } from 'react-native';
 import { requestWidgetUpdate } from 'react-native-android-widget';
 import { getTodayTimings } from '../lib/prayer-service';
-import { AllSalahWidget } from './AllSalahWidget';
-import { NextSalahWidget } from './NextSalahWidget';
 import { computeWidgetData, EMPTY_WIDGET_DATA, WidgetData } from './widgetData';
+import { renderVariant, WIDGET_VARIANTS } from './widgetTaskHandler';
 
 /**
  * Push fresh prayer data to any placed widgets. Called after the app fetches
@@ -19,15 +17,12 @@ export async function updatePrayerWidgets(): Promise<void> {
     // render the placeholder if data can't be computed
   }
 
-  await requestWidgetUpdate({
-    widgetName: 'NextSalah',
-    renderWidget: () => <NextSalahWidget data={data} />,
-    widgetNotFound: () => {},
-  }).catch(() => {});
-
-  await requestWidgetUpdate({
-    widgetName: 'AllSalah',
-    renderWidget: () => <AllSalahWidget data={data} />,
-    widgetNotFound: () => {},
-  }).catch(() => {});
+  // Update every light/dark variant; ones that aren't placed simply no-op.
+  for (const widgetName of Object.keys(WIDGET_VARIANTS)) {
+    await requestWidgetUpdate({
+      widgetName,
+      renderWidget: () => renderVariant(widgetName, data),
+      widgetNotFound: () => {},
+    }).catch(() => {});
+  }
 }
