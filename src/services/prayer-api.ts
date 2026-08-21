@@ -23,6 +23,7 @@ export interface PrayerWindow {
   time: string; // "HH:MM"
   start: Date;
   end: Date;
+  midnight?: Date; // Islamic midnight (for Isha only)
 }
 
 export interface NextPrayer {
@@ -48,13 +49,15 @@ export const CALC_METHODS: { id: number; name: string }[] = [
   { id: 15, name: 'Moonsighting Committee' },
 ];
 
+// Hanafi first, and the default: it is the madhab of most of DeenQuest's
+// users. The ids are Aladhan's `school` parameter and must not be renumbered.
 export const MADHABS: { id: number; name: string }[] = [
-  { id: 0, name: 'Standard (Shafiʿi, Maliki, Hanbali)' },
   { id: 1, name: 'Hanafi' },
+  { id: 0, name: 'Standard (Shafiʿi, Maliki, Hanbali)' },
 ];
 
 export const DEFAULT_METHOD = 3;
-export const DEFAULT_MADHAB = 0;
+export const DEFAULT_MADHAB = 1;
 
 function pad2(n: number) {
   return String(n).padStart(2, '0');
@@ -112,6 +115,52 @@ export async function fetchTimings(opts: {
   };
 }
 
+/**
+ * A whole month of timings in one request (Aladhan's calendar endpoint).
+ *
+ * Used to build the reminder schedule: the alarm receiver must be able to find
+ * the next prayer with no network, so the app caches ahead rather than fetching
+ * at fire time. Same API, same method/madhab/location — no second source of
+ * truth for the times.
+ */
+export async function fetchMonthTimings(opts: {
+  latitude: number;
+  longitude: number;
+  year: number;
+  month: number; // 1-12
+  method?: number;
+  madhab?: number;
+  locationLabel?: string;
+}): Promise<RawTimings[]> {
+  const method = opts.method ?? DEFAULT_METHOD;
+  const school = opts.madhab ?? DEFAULT_MADHAB;
+  const url =
+    `https://api.aladhan.com/v1/calendar/${opts.year}/${opts.month}` +
+    `?latitude=${opts.latitude}&longitude=${opts.longitude}&method=${method}&school=${school}`;
+
+  const data = await getJson(url);
+  if (!Array.isArray(data)) throw new Error('Bad calendar response');
+
+  return data
+    .map((day: any): RawTimings | null => {
+      // Aladhan returns the day as DD-MM-YYYY; we key the cache by local ISO.
+      const gd: string = day?.date?.gregorian?.date ?? '';
+      const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(gd);
+      if (!m) return null;
+      return {
+        dateISO: `${m[3]}-${m[2]}-${m[1]}`,
+        gregorianReadable: day.date?.readable ?? '',
+        hijri: formatHijri(day.date?.hijri),
+        timezone: day.meta?.timezone ?? '',
+        latitude: opts.latitude,
+        longitude: opts.longitude,
+        locationLabel: opts.locationLabel ?? 'My location',
+        timings: day.timings ?? {},
+      };
+    })
+    .filter((d): d is RawTimings => d !== null);
+}
+
 function formatHijri(h: any): string {
   if (!h) return '';
   const day = h.day ?? '';
@@ -139,7 +188,7 @@ function timeToDate(base: Date, hhmm: string): Date | null {
 /**
  * Turn the serializable timings into the 5 prayer windows (with real Dates).
  * Each window ends when the next prayer begins; Fajr ends at Sunrise and Isha
- * ends at Islamic midnight (from Aladhan's `Midnight`, falling back to 00:00).
+ * ends at Fajr (next day). Islamic midnight is stored for informational display.
  */
 export function buildPrayerWindows(raw: RawTimings): PrayerWindow[] {
   const base = new Date(`${raw.dateISO}T00:00:00`);
@@ -151,21 +200,142 @@ export function buildPrayerWindows(raw: RawTimings): PrayerWindow[] {
   const maghrib = timeToDate(base, t.Maghrib);
   const isha = timeToDate(base, t.Isha);
 
-  // Islamic midnight (end of Isha). Aladhan returns it after midnight, so if it
-  // is earlier than Isha we roll it to the next day.
+  // Islamic midnight (preferred end of Isha). Aladhan returns it after midnight,
+  // so if it is earlier than Isha we roll it to the next day.
   let midnight = timeToDate(base, t.Midnight);
   if (midnight && isha && midnight <= isha) {
     midnight = new Date(midnight.getTime() + 24 * 3600_000);
   }
-  const ishaEnd = midnight ?? (isha ? new Date(isha.getTime() + 5 * 3600_000) : new Date(base));
+
+  // Isha ends at Fajr (next day), but we store midnight for display
+  const fajrNextDay = fajr ? new Date(fajr.getTime() + 24 * 3600_000) : null;
+  const ishaEnd = fajrNextDay ?? (isha ? new Date(isha.getTime() + 5 * 3600_000) : new Date(base));
 
   const windows: PrayerWindow[] = [];
   if (fajr && sunrise) windows.push({ name: 'Fajr', time: t.Fajr, start: fajr, end: sunrise });
   if (dhuhr && asr) windows.push({ name: 'Dhuhr', time: t.Dhuhr, start: dhuhr, end: asr });
   if (asr && maghrib) windows.push({ name: 'Asr', time: t.Asr, start: asr, end: maghrib });
   if (maghrib && isha) windows.push({ name: 'Maghrib', time: t.Maghrib, start: maghrib, end: isha });
-  if (isha) windows.push({ name: 'Isha', time: t.Isha, start: isha, end: ishaEnd });
+  if (isha) windows.push({ name: 'Isha', time: t.Isha, start: isha, end: ishaEnd, midnight: midnight ?? undefined });
   return windows;
+}
+
+/**
+ * The five prayer start times for a day, as real Dates.
+ *
+ * Shares timeToDate with buildPrayerWindows so the reminder schedule and the
+ * on-screen prayer list can never disagree about when a prayer begins. Entries
+ * whose time is missing or unparseable are dropped rather than guessed.
+ */
+export function prayerStartTimes(raw: RawTimings): { name: PrayerName; start: Date }[] {
+  const base = new Date(`${raw.dateISO}T00:00:00`);
+  if (Number.isNaN(base.getTime())) return [];
+  const out: { name: PrayerName; start: Date }[] = [];
+  for (const name of PRAYER_ORDER) {
+    const start = timeToDate(base, raw.timings[name]);
+    if (start) out.push({ name, start });
+  }
+  return out;
+}
+
+/**
+ * The three periods in which prayer is discouraged (makruh): while the sun is
+ * rising, while it stands at its zenith, and while it is setting.
+ *
+ * The durations are the conventional approximations — the API gives us the
+ * boundary times, not the sun's angle — and they are defined here once so the
+ * Home card and the Salah list can never disagree about them.
+ */
+export const MAKRUH_SUNRISE_MIN = 15;
+export const MAKRUH_ZENITH_MIN = 10;
+export const MAKRUH_SUNSET_MIN = 15;
+
+export interface MakruhWindow {
+  start: Date;
+  end: Date;
+  /** Short reason, e.g. "sunrise" — suitable for "Avoid … (sunrise)". */
+  reason: string;
+  /** Sentence form for when the user is currently inside the window. */
+  nowLabel: string;
+}
+
+/**
+ * The discouraged period attached to a given prayer's row, or null.
+ *
+ * Anchored to the prayer whose row should carry the warning: Fajr's ends at
+ * sunrise, Dhuhr's begins just before it, and Asr's ends at sunset.
+ */
+export function makruhForPrayer(
+  windows: PrayerWindow[],
+  name: PrayerName,
+): MakruhWindow | null {
+  const find = (n: PrayerName) => windows.find((w) => w.name === n);
+
+  if (name === 'Fajr') {
+    const fajr = find('Fajr');
+    if (!fajr) return null;
+    return {
+      start: fajr.end, // Fajr's window ends at sunrise
+      end: new Date(fajr.end.getTime() + MAKRUH_SUNRISE_MIN * 60000),
+      reason: 'sunrise',
+      nowLabel: 'Prayer is discouraged until the sun has risen',
+    };
+  }
+
+  if (name === 'Dhuhr') {
+    const dhuhr = find('Dhuhr');
+    if (!dhuhr) return null;
+    return {
+      start: new Date(dhuhr.start.getTime() - MAKRUH_ZENITH_MIN * 60000),
+      end: dhuhr.start,
+      reason: 'midday sun',
+      nowLabel: 'Prayer is discouraged until Dhuhr begins',
+    };
+  }
+
+  if (name === 'Asr') {
+    const asr = find('Asr');
+    if (!asr) return null;
+    return {
+      start: new Date(asr.end.getTime() - MAKRUH_SUNSET_MIN * 60000),
+      end: asr.end, // Asr's window ends at Maghrib
+      reason: 'sunset',
+      nowLabel: 'Prayer is discouraged until the sun has set',
+    };
+  }
+
+  return null;
+}
+
+/** The discouraged window containing `now`, if any — for a live warning. */
+export function currentMakruh(
+  windows: PrayerWindow[],
+  now: Date = new Date(),
+): MakruhWindow | null {
+  for (const name of ['Fajr', 'Dhuhr', 'Asr'] as PrayerName[]) {
+    const m = makruhForPrayer(windows, name);
+    if (m && now >= m.start && now < m.end) return m;
+  }
+  return null;
+}
+
+/**
+ * The discouraged window the user is in, or the next one still to come today.
+ *
+ * Surfaces exist to warn *before* the window opens, not only once it is too
+ * late — so a caller can say "no prayer 6:12–6:27" ahead of time. Null once
+ * the day's last one (sunset) has passed; the next is tomorrow's sunrise.
+ */
+export function upcomingMakruh(
+  windows: PrayerWindow[],
+  now: Date = new Date(),
+): MakruhWindow | null {
+  const all = (['Fajr', 'Dhuhr', 'Asr'] as PrayerName[])
+    .map((n) => makruhForPrayer(windows, n))
+    .filter((m): m is MakruhWindow => m !== null)
+    .sort((a, b) => a.start.getTime() - b.start.getTime());
+
+  return all.find((m) => now < m.end) ?? null;
 }
 
 /** The prayer whose window currently contains `now` (or null in the gaps). */

@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from '@react-navigation/native';
 import {
-  AlarmClock, Bell, BellOff, Check, ChevronRight, Clock, MapPin, Navigation, Search, Settings, X,
+  AlarmClock, Check, ChevronRight, Clock, MapPin, Navigation, Search, Settings, X,
 } from 'lucide-react-native';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
@@ -10,16 +10,17 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import PrayerAlarmSheet from '../components/PrayerAlarmSheet';
+import SalahAlarmStatus from '../components/SalahAlarmStatus';
 import { useTheme } from '../context/ThemeContext';
 import { geocodeCity, getDeviceLocation } from '../lib/location';
 import {
-  type AlarmRule, DEFAULT_SETTINGS, getPrayerLocation, getPrayerSettings, PrayerSettings,
+  DEFAULT_SETTINGS, getPrayerLocation, getPrayerSettings, PrayerSettings,
   setPrayerLocation, setPrayerSettings,
 } from '../lib/prayer-storage';
 import { syncPrayerData } from '../lib/prayer-sync';
 import {
   buildPrayerWindows, CALC_METHODS, formatRemaining, getActivePrayer, getNextPrayer,
-  MADHABS, PRAYER_ORDER, PrayerName, PrayerWindow, RawTimings, to12h,
+  MADHABS, makruhForPrayer, PrayerWindow, RawTimings, to12h,
 } from '../services/prayer-api';
 import { DEPTH, RADIUS, SHADOW, type AppColors } from '../theme';
 
@@ -178,8 +179,9 @@ export default function SalahScreen() {
             {windows.map((w) => {
               const isActive = active?.name === w.name;
               const isNext = next?.name === w.name;
-              const passed = w.end <= now && !isNext;
-              const muted = settings.mutedPrayers.includes(w.name);
+              const alarmSet = settings.alarms?.[w.name] !== undefined;
+              const makruh = makruhForPrayer(windows, w.name);
+              const makruhNow = !!makruh && now >= makruh.start && now < makruh.end;
               return (
                 <View
                   key={w.name}
@@ -194,30 +196,37 @@ export default function SalahScreen() {
                     <Text style={styles.prayerWindow}>
                       {to12h(w.time)} – {dateTo12h(w.end)}
                     </Text>
+                    {w.name === 'Isha' && w.midnight && (
+                      <Text style={styles.midnightNote}>
+                        Preferred until {dateTo12h(w.midnight)}
+                      </Text>
+                    )}
+                    {makruh && (
+                      <Text style={[styles.makruhNote, makruhNow && styles.makruhNoteNow]}>
+                        {makruhNow ? '● ' : ''}Avoid {dateTo12h(makruh.start)} – {dateTo12h(makruh.end)} ({makruh.reason})
+                      </Text>
+                    )}
                   </View>
                   <View style={styles.prayerRight}>
-                    {isActive ? (
-                      <View style={styles.statusPillActive}><Text style={styles.statusPillActiveText}>Now</Text></View>
-                    ) : isNext ? (
+                    {/* No "Now"/"Passed"/"Upcoming" labels: the row's own
+                        styling already says which prayer you are in. Only the
+                        countdown survives, because nothing else carries it. */}
+                    {isNext && (
                       <View style={styles.statusPillNext}>
                         <Text style={styles.statusPillNextText}>in {formatRemaining(remainingMs)}</Text>
                       </View>
-                    ) : passed ? (
-                      <Text style={styles.passedText}>Passed</Text>
-                    ) : (
-                      <Text style={styles.upcomingText}>Upcoming</Text>
                     )}
-                    {muted ? <BellOff size={14} color={colors.textMuted} /> : <Bell size={14} color={colors.primary} />}
                     <Pressable
                       onPress={() => setAlarmForPrayer(w)}
-                      hitSlop={8}
-                      style={[styles.alarmBtn, settings.alarms?.[w.name] && styles.alarmBtnOn]}
-                      accessibilityLabel={`Set an alarm for ${w.name}`}
+                      hitSlop={10}
+                      style={[styles.alarmBtn, alarmSet && styles.alarmBtnOn]}
+                      accessibilityLabel={
+                        alarmSet
+                          ? `Alarm set for ${w.name} at ${dateTo12h(new Date(w.start.getTime() + settings.alarms[w.name]! * 60000))}`
+                          : `Set an alarm for ${w.name}`
+                      }
                     >
-                      <AlarmClock size={13} color={settings.alarms?.[w.name] ? '#fff' : colors.primary} />
-                      <Text style={[styles.alarmBtnText, settings.alarms?.[w.name] && styles.alarmBtnTextOn]}>
-                        {settings.alarms?.[w.name] ? 'On' : 'Alarm'}
-                      </Text>
+                      <AlarmClock size={17} color={alarmSet ? '#fff' : colors.primary} />
                     </Pressable>
                   </View>
                 </View>
@@ -238,10 +247,10 @@ export default function SalahScreen() {
           end={alarmFor.end}
           current={settings.alarms?.[alarmFor.name]}
           onClose={() => setAlarmForPrayer(null)}
-          onChoose={(rule: AlarmRule | null) => {
+          onChoose={(offset) => {
             const nextAlarms = { ...(settings.alarms ?? {}) };
-            if (rule) nextAlarms[alarmFor.name] = rule;
-            else delete nextAlarms[alarmFor.name];
+            if (offset === null) delete nextAlarms[alarmFor.name];
+            else nextAlarms[alarmFor.name] = offset;
             setAlarmForPrayer(null);
             saveSettings({ ...settings, alarms: nextAlarms });
           }}
@@ -392,10 +401,14 @@ function SettingsSheet({ open, onClose, settings, onChange, onChangeLocationGps,
               ))}
             </View>
 
-            {/* Notifications */}
-            <Text style={styles.sheetSection}>Adhan notifications</Text>
+            {/* Salah alarm — one switch. Whether Android will let us ring on
+                time is plumbing, so it only surfaces when it needs a tap. */}
+            <Text style={styles.sheetSection}>Prayer notifications</Text>
             <View style={styles.sheetRow}>
-              <View style={styles.sheetRowLeft}><Bell size={16} color={colors.primary} /><Text style={styles.sheetRowLabel}>Notify at prayer times</Text></View>
+              <View style={styles.sheetRowLeft}>
+                <AlarmClock size={16} color={colors.primary} />
+                <Text style={styles.sheetRowLabel}>Notify at prayer times</Text>
+              </View>
               <Switch
                 value={settings.notificationsEnabled}
                 onValueChange={(v) => onChange({ ...settings, notificationsEnabled: v })}
@@ -403,25 +416,7 @@ function SettingsSheet({ open, onClose, settings, onChange, onChangeLocationGps,
                 thumbColor={settings.notificationsEnabled ? colors.primary : colors.white}
               />
             </View>
-            {settings.notificationsEnabled && PRAYER_ORDER.map((p: PrayerName) => {
-              const muted = settings.mutedPrayers.includes(p);
-              return (
-                <View key={p} style={styles.muteRow}>
-                  <Text style={styles.muteLabel}>{p}</Text>
-                  <Switch
-                    value={!muted}
-                    onValueChange={(on) => {
-                      const mutedPrayers = on
-                        ? settings.mutedPrayers.filter((x) => x !== p)
-                        : [...settings.mutedPrayers, p];
-                      onChange({ ...settings, mutedPrayers });
-                    }}
-                    trackColor={{ false: colors.cardBorder, true: colors.primaryLight }}
-                    thumbColor={!muted ? colors.primary : colors.white}
-                  />
-                </View>
-              );
-            })}
+            <SalahAlarmStatus colors={colors} enabled={settings.notificationsEnabled} />
             <View style={{ height: 24 }} />
           </ScrollView>
         </Pressable>
@@ -476,27 +471,38 @@ function makeStyles(colors: AppColors) {
       borderWidth: 1.5, borderColor: colors.cardBorder,
       paddingHorizontal: 16, paddingVertical: 14, ...SHADOW.card,
     },
-    prayerRowActive: { borderColor: colors.primary, backgroundColor: colors.primaryBg },
+    // Raised, not recessed. A tinted fill reads as "pressed in", so the current
+    // prayer instead keeps the card surface and gains a solid lower edge plus a
+    // deeper shadow — the same trick DEPTH.button uses to make a control look
+    // like it is sitting on top of the page.
+    prayerRowActive: {
+      borderColor: colors.primary,
+      backgroundColor: colors.card,
+      borderBottomWidth: 5,
+      borderBottomColor: colors.primary,
+      marginBottom: 2,
+      ...SHADOW.strong,
+    },
     prayerRowNext: { borderColor: `${colors.primary}66` },
     prayerLeft: { gap: 3 },
     prayerName: { color: colors.text, fontSize: 16, fontWeight: '700' },
     prayerNameHi: { color: colors.primary },
+    makruhNote: {
+      color: colors.accentDark, fontSize: 11, marginTop: 3, fontWeight: '600',
+    },
+    // Highlighted while the user is actually inside the discouraged period.
+    makruhNoteNow: { color: colors.error, fontWeight: '700' },
+    midnightNote: { color: colors.textMuted, fontSize: 11, marginTop: 2, fontStyle: 'italic' },
     prayerWindow: { color: colors.textMuted, fontSize: 12 },
     prayerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     alarmBtn: {
-      flexDirection: 'row', alignItems: 'center', gap: 4,
-      backgroundColor: colors.primaryBg, borderRadius: RADIUS.full,
-      paddingHorizontal: 9, paddingVertical: 5,
+      width: 36, height: 36, borderRadius: RADIUS.full,
+      alignItems: 'center', justifyContent: 'center',
+      backgroundColor: colors.primaryBg,
     },
-    alarmBtnText: { color: colors.primary, fontSize: 11, fontWeight: '700' },
     alarmBtnOn: { backgroundColor: colors.primary },
-    alarmBtnTextOn: { color: '#fff' },
-    statusPillActive: { backgroundColor: colors.primary, borderRadius: RADIUS.full, paddingHorizontal: 10, paddingVertical: 4 },
-    statusPillActiveText: { color: '#fff', fontSize: 11, fontWeight: '800' },
     statusPillNext: { backgroundColor: colors.primaryBg, borderRadius: RADIUS.full, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: `${colors.primary}44` },
     statusPillNextText: { color: colors.primary, fontSize: 11, fontWeight: '700' },
-    passedText: { color: colors.textMuted, fontSize: 12 },
-    upcomingText: { color: colors.textSub, fontSize: 12 },
     footnote: { color: colors.textMuted, fontSize: 11, textAlign: 'center', marginTop: 4 },
 
     // Location setup
@@ -553,7 +559,12 @@ function makeStyles(colors: AppColors) {
     methodItemActive: { color: colors.primary, fontWeight: '700' },
     segment: { flexDirection: 'row', gap: 8 },
     segmentItem: {
-      flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: RADIUS.lg,
+      // justifyContent centres the label vertically: the row stretches both
+      // boxes to match the taller, two-line option, so without it the
+      // single-line label would sit against the top edge.
+      flex: 1, alignItems: 'center', justifyContent: 'center',
+      minHeight: 62, paddingVertical: 12, paddingHorizontal: 8,
+      borderRadius: RADIUS.lg,
       borderWidth: 1.5, borderColor: colors.cardBorder, backgroundColor: colors.surface,
     },
     segmentItemActive: { borderColor: colors.primary, backgroundColor: colors.primaryBg },

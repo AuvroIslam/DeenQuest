@@ -8,6 +8,7 @@ import { DEFAULT_MADHAB, DEFAULT_METHOD, PrayerName, RawTimings } from '../servi
 const LOC_KEY = '@deenquest/prayer_location';
 const SETTINGS_KEY = '@deenquest/prayer_settings';
 const CACHE_KEY = '@deenquest/prayer_cache';
+const CALENDAR_KEY = '@deenquest/prayer_calendar';
 
 export interface PrayerLocation {
   latitude: number;
@@ -15,25 +16,20 @@ export interface PrayerLocation {
   label: string;
 }
 
-/**
- * When an alarm fires, expressed relative to the prayer window rather than as a
- * fixed clock time — so it follows the times as they drift through the year.
- */
-export type AlarmRule = 'start+15' | 'end-30' | 'end-15';
-
-export const ALARM_RULES: { id: AlarmRule; label: string; hint: string }[] = [
-  { id: 'start+15', label: '15 min after it starts', hint: 'A nudge once the window opens' },
-  { id: 'end-30', label: '30 min before it ends', hint: 'Time left to pray unhurried' },
-  { id: 'end-15', label: '15 min before it ends', hint: 'Last call before the window closes' },
-];
-
 export interface PrayerSettings {
   method: number;
   madhab: number;
+  /** Post a notification when each prayer's time arrives. */
   notificationsEnabled: boolean;
   mutedPrayers: PrayerName[];
-  /** Per-prayer alarm rule; a missing entry means no alarm for that prayer. */
-  alarms: Partial<Record<PrayerName, AlarmRule>>;
+  /**
+   * Alarms the user set themselves, as minutes after that prayer's start.
+   *
+   * Stored as an offset rather than a clock time so the alarm follows the
+   * prayer through the year instead of drifting out of its window — prayer
+   * times move about a minute a day. A missing entry means no alarm.
+   */
+  alarms: Partial<Record<PrayerName, number>>;
 }
 
 export const DEFAULT_SETTINGS: PrayerSettings = {
@@ -82,4 +78,38 @@ export async function getCachedTimings(): Promise<RawTimings | null> {
 
 export async function setCachedTimings(timings: RawTimings): Promise<void> {
   await AsyncStorage.setItem(CACHE_KEY, JSON.stringify(timings)).catch(() => {});
+}
+
+// ── Multi-day calendar (backs the offline reminder schedule) ─────────
+// Keyed by the settings that determine the numbers, so a change of location,
+// method or madhab invalidates it rather than silently serving stale times.
+
+export interface PrayerCalendar {
+  /** Identifies what produced these timings; see calendarKey(). */
+  key: string;
+  days: RawTimings[];
+}
+
+export function calendarKey(
+  loc: PrayerLocation,
+  settings: Pick<PrayerSettings, 'method' | 'madhab'>,
+): string {
+  // Coordinates rounded to ~1km: finer than that never changes prayer times
+  // meaningfully, and it stops GPS jitter from forcing constant refetches.
+  const lat = loc.latitude.toFixed(2);
+  const lon = loc.longitude.toFixed(2);
+  return `${lat},${lon},${settings.method},${settings.madhab}`;
+}
+
+export async function getPrayerCalendar(): Promise<PrayerCalendar | null> {
+  try {
+    const raw = await AsyncStorage.getItem(CALENDAR_KEY);
+    return raw ? (JSON.parse(raw) as PrayerCalendar) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function setPrayerCalendar(calendar: PrayerCalendar): Promise<void> {
+  await AsyncStorage.setItem(CALENDAR_KEY, JSON.stringify(calendar)).catch(() => {});
 }

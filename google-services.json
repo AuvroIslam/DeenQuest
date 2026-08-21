@@ -1,41 +1,49 @@
 {
   "project_info": {
-    "project_number": "94900107612",
-    "project_id": "quranhackathon",
-    "storage_bucket": "quranhackathon.firebasestorage.app"
+    "project_number": "912969629076",
+    "project_id": "deenquest-b6337",
+    "storage_bucket": "deenquest-b6337.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:94900107612:android:03883149b3dc1f04c5e999",
+        "mobilesdk_app_id": "1:912969629076:android:aea2dea73375201877a381",
         "android_client_info": {
           "package_name": "com.deenquest.mobile"
         }
       },
       "oauth_client": [
         {
-          "client_id": "94900107612-jbjsn6g61akab8hv8k1e2ahffi4ifd72.apps.googleusercontent.com",
+          "client_id": "912969629076-i4v1cr1b6t1r8em58np56kmiu49tta7f.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.deenquest.mobile",
-            "certificate_hash": "28ac7e0dc47778c6344725cb215c92cf648fa306"
+            "certificate_hash": "c4d83efb3f7e71222bba771d1c453da7134ccb67"
           }
         },
         {
-          "client_id": "94900107612-b5ldjmgljcdf4i2lckoui4pjqvkrp73a.apps.googleusercontent.com",
+          "client_id": "912969629076-vdno5ktsg5189pklh7chkm9ppcm4mugr.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.deenquest.mobile",
+            "certificate_hash": "aa98d3cf52d5b8f0d21d1ecdaf3ca34cb835eeeb"
+          }
+        },
+        {
+          "client_id": "912969629076-s9lgrppfhd400hjqmp3vps3grq7flrad.apps.googleusercontent.com",
           "client_type": 3
         }
       ],
       "api_key": [
         {
-          "current_key": "AIzaSyB8nRaE9Tm8C7ncRz3FfQrrE3GL8OjvCrY"
+          "current_key": "AIzaSyAX45AEIPTB2FwnWQ8az5DQv0YQL3KymCU"
         }
       ],
       "services": {
         "appinvite_service": {
           "other_platform_oauth_client": [
             {
-              "client_id": "94900107612-b5ldjmgljcdf4i2lckoui4pjqvkrp73a.apps.googleusercontent.com",
+              "client_id": "912969629076-s9lgrppfhd400hjqmp3vps3grq7flrad.apps.googleusercontent.com",
               "client_type": 3
             }
           ]

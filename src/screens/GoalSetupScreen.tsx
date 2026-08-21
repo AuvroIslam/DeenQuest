@@ -15,9 +15,9 @@ import { TimePerDay } from '../types';
 export const GOAL_SET_KEY = '@deenquest_goal_set';
 
 const TIME_OPTIONS: { minutes: TimePerDay; label: string; estimate: string }[] = [
-  { minutes: 3, label: 'Light', estimate: '~8 ayahs a day' },
-  { minutes: 5, label: 'Regular', estimate: '~12 ayahs a day' },
-  { minutes: 10, label: 'Intensive', estimate: '~20 ayahs a day' },
+  { minutes: 5, label: 'Light', estimate: '~16 ayahs/day · ~1 year' },
+  { minutes: 10, label: 'Regular', estimate: '~24 ayahs/day · ~8 months 20 days' },
+  { minutes: 15, label: 'Intensive', estimate: '~30 ayahs/day · ~6 months 28 days' },
 ];
 
 export default function GoalSetupScreen({ uid, onDone }: { uid: string; onDone: () => void }) {

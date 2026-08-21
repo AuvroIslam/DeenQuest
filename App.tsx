@@ -4,11 +4,12 @@ import { createNavigationContainerRef, DefaultTheme, NavigationContainer } from 
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ImageBackground, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, AppState, ImageBackground, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import { syncPrayerData } from './src/lib/prayer-sync';
+import { refreshReminders } from './src/lib/salah-reminders';
 import AppNavigator from './src/navigation/AppNavigator';
 import AuthScreen from './src/screens/AuthScreen';
 import GoalSetupScreen, { GOAL_SET_KEY } from './src/screens/GoalSetupScreen';
@@ -60,6 +61,20 @@ function RootNavigator() {
   useEffect(() => {
     if (user && goalSet) syncPrayerData(false).catch(() => {});
   }, [user, goalSet]);
+
+  // Re-arm the salah reminder on every foreground, from any screen.
+  //
+  // Exact-alarm access can be granted or revoked in system settings while we
+  // are backgrounded, and revoking it makes Android cancel the alarm outright.
+  // Re-arming here is what upgrades an inexact alarm to an exact one — and
+  // restores the chain after a revoke — without the user having to find their
+  // way back to the Salah screen. Idempotent: native cancels before it arms.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refreshReminders().catch(() => {});
+    });
+    return () => sub.remove();
+  }, []);
 
   if (loading || onboarded === null) {
     return <View style={styles.loading}><ActivityIndicator size="large" color={LIGHT_COLORS.primary} /></View>;

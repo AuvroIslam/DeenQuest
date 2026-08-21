@@ -15,15 +15,17 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { auth } from '../lib/firebase';
 import { getBookmarks, getUserProfile, updateUserPlan } from '../lib/firestore';
+import { getSurahList } from '../services/quran-api';
 import { TRANSLATION_OPTIONS } from '../lib/translations';
 import { triggerHaptic } from '../lib/haptics';
 import { DEPTH, RADIUS, SHADOW, type AppColors } from '../theme';
-import { Bookmark as BookmarkType, TimePerDay } from '../types';
+import { AYAHS_PER_SESSION, Bookmark as BookmarkType, normalizeTimePerDay, QuranProgress, TimePerDay } from '../types';
 
 interface Profile {
   streak: number;
   xp: number;
   timePerDay?: TimePerDay | null;
+  quranProgress?: QuranProgress | null;
 }
 
 function getLevel(xp: number) {
@@ -55,6 +57,7 @@ export default function ProfileScreen() {
   const [showAllBookmarks, setShowAllBookmarks] = useState(false);
   const [showSignOutModal, setShowSignOutModal] = useState(false);
   const [showTranslationPicker, setShowTranslationPicker] = useState(false);
+  const [surahList, setSurahList] = useState<any[]>([]);
 
   const currentTranslation = TRANSLATION_OPTIONS.find((t) => t.id === translationId) ?? TRANSLATION_OPTIONS[0];
 
@@ -65,6 +68,7 @@ export default function ProfileScreen() {
       .catch(() => {})
       .finally(() => setLoading(false));
     getBookmarks(uid).then(setBookmarks).catch(() => {});
+    getSurahList().then(setSurahList).catch(() => {});
   }, [uid]));
 
   const confirmSignOut = async () => {
@@ -91,6 +95,35 @@ export default function ProfileScreen() {
   const progress = next === Infinity ? 1 : xp / next;
   const earnedBadges = BADGES.filter((b) =>
     (b.xpRequired && xp >= b.xpRequired) || (b.streakRequired && streak >= b.streakRequired));
+
+  const timeRemaining = useMemo(() => {
+    if (!profile?.quranProgress || !profile?.timePerDay || surahList.length === 0) return null;
+    
+    const { surahNumber, ayahNumber } = profile.quranProgress;
+    const ayahsPerDay = AYAHS_PER_SESSION[normalizeTimePerDay(profile.timePerDay)];
+    
+    let completedAyahs = 0;
+    for (let i = 0; i < surahNumber - 1; i++) {
+      completedAyahs += surahList[i]?.numberOfAyahs ?? 0;
+    }
+    completedAyahs += ayahNumber - 1;
+    
+    const totalAyahs = 6236;
+    const remainingAyahs = totalAyahs - completedAyahs;
+    const remainingDays = Math.ceil(remainingAyahs / ayahsPerDay);
+    
+    const years = Math.floor(remainingDays / 365);
+    const months = Math.floor((remainingDays - years * 365) / 30);
+    const days = remainingDays - (years * 365) - (months * 30);
+    
+    if (years > 0) {
+      return `${years}y ${months}m ${days}d`;
+    } else if (months > 0) {
+      return `${months}m ${days}d`;
+    } else {
+      return `${days}d`;
+    }
+  }, [profile?.quranProgress, profile?.timePerDay, surahList]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -141,7 +174,7 @@ export default function ProfileScreen() {
                     <Text style={styles.planSub}>Small steps, big rewards</Text>
                   </View>
                   <View style={styles.planGoals}>
-                    {([3, 5, 10] as TimePerDay[]).map((mins, i) => {
+                    {([5, 10, 15] as TimePerDay[]).map((mins, i) => {
                       const labels = ['Light', 'Regular', 'Intensive'];
                       const active = profile?.timePerDay === mins;
                       return (
@@ -156,6 +189,18 @@ export default function ProfileScreen() {
                 </View>
               </ImageBackground>
             </View>
+
+            {timeRemaining && (
+              <View style={styles.planSection}>
+                <View style={styles.timeRemainingCard}>
+                  <View style={styles.timeRemainingContent}>
+                    <Text style={styles.timeRemainingLabel}>Time to finish Quran</Text>
+                    <Text style={styles.timeRemainingValue}>{timeRemaining}</Text>
+                    <Text style={styles.timeRemainingSub}>at your current pace</Text>
+                  </View>
+                </View>
+              </View>
+            )}
 
             {/* Settings */}
             <View style={styles.sectionWrap}>
@@ -369,6 +414,20 @@ function makeStyles(colors: AppColors) {
     planGoalNumber: { color: '#FFFFFF', fontSize: 18, fontWeight: '800', textAlign: 'center' },
     planGoalLabel: { color: 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: '700', textAlign: 'center' },
     planGoalSub: { color: 'rgba(255,255,255,0.65)', fontSize: 10, textAlign: 'center' },
+
+    timeRemainingCard: {
+      alignItems: 'center',
+      backgroundColor: colors.card,
+      borderRadius: RADIUS.xl,
+      padding: 24,
+      borderWidth: 1.5,
+      borderColor: colors.cardBorder,
+      ...SHADOW.card,
+    },
+    timeRemainingContent: { alignItems: 'center', gap: 4 },
+    timeRemainingLabel: { color: colors.textMuted, fontSize: 12, fontWeight: '600' },
+    timeRemainingValue: { color: colors.text, fontSize: 24, fontWeight: '800' },
+    timeRemainingSub: { color: colors.textSub, fontSize: 11, marginTop: 2 },
 
     sectionWrap: { paddingHorizontal: 16, marginBottom: 24, gap: 12 },
     sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

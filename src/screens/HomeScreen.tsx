@@ -13,7 +13,7 @@ import { triggerHaptic } from '../lib/haptics';
 import { getTodayTimings } from '../lib/prayer-service';
 import { getSurahList } from '../services/quran-api';
 import {
-  buildPrayerWindows, formatRemaining, getNextPrayer, NextPrayer, to12h,
+  buildPrayerWindows, currentMakruh, formatRemaining, getActivePrayer, getNextPrayer, NextPrayer, to12h,
 } from '../services/prayer-api';
 import { QuranProgress } from '../types';
 import { DEPTH, RADIUS, SHADOW, type AppColors } from '../theme';
@@ -32,7 +32,9 @@ export default function HomeScreen() {
   const [sessionsToday, setSessionsToday] = useState(0);
   const [doneToday, setDoneToday] = useState(false);
   const [next, setNext] = useState<NextPrayer | null>(null);
+  const [active, setActive] = useState<any>(null);
   const [now, setNow] = useState(new Date());
+  const windowsRef = useRef<any[]>([]);
   const [ctaPressed, setCtaPressed] = useState(false);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -63,7 +65,13 @@ export default function HomeScreen() {
     // Prayer card (best-effort — only if a location is set)
     try {
       const raw = await getTodayTimings();
-      if (raw) setNext(getNextPrayer(buildPrayerWindows(raw), new Date()));
+      if (raw) {
+        const windows = buildPrayerWindows(raw);
+        windowsRef.current = windows;
+        const nowDate = new Date();
+        setNext(getNextPrayer(windows, nowDate));
+        setActive(getActivePrayer(windows, nowDate));
+      }
     } catch {
       // no location yet — card falls back to a prompt
     }
@@ -71,12 +79,28 @@ export default function HomeScreen() {
 
   useFocusEffect(useCallback(() => {
     load();
-    tickRef.current = setInterval(() => setNow(new Date()), 1000);
+    tickRef.current = setInterval(() => {
+      const nowDate = new Date();
+      setNow(nowDate);
+      if (windowsRef.current.length > 0) {
+        setNext(getNextPrayer(windowsRef.current, nowDate));
+        setActive(getActivePrayer(windowsRef.current, nowDate));
+      }
+    }, 1000);
     return () => { if (tickRef.current) clearInterval(tickRef.current); };
   }, [load]));
 
   const displayName = user?.displayName?.split(' ')[0] ?? user?.email?.split('@')[0] ?? 'there';
   const remaining = next ? formatRemaining(next.start.getTime() - now.getTime()) : '';
+  
+  const activeRemaining = active ? formatRemaining(active.end.getTime() - now.getTime()) : '';
+  
+  // The three makruh periods are defined once in prayer-api so this card and
+  // the Salah list can never disagree about them.
+  const isDiscouragedTime = useMemo(
+    () => currentMakruh(windowsRef.current, now)?.nowLabel ?? null,
+    [now],
+  );
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -145,27 +169,42 @@ export default function HomeScreen() {
           </View>
         </ImageBackground>
 
-        {/* Next prayer card */}
+        {/* Current prayer card */}
         <Pressable style={styles.prayerCard} onPress={() => navigation.navigate('Salah')}>
-          <View style={styles.prayerIcon}>
-            <Image
-              source={require('../../assets/salah.png')}
-              style={styles.prayerIconImg}
-              resizeMode="contain"
-            />
-          </View>
-          {next ? (
+          {active ? (
+            <View style={{ flex: 1 }}>
+              {/* Inside a window, the deadline is what matters — how long is
+                  left to pray, not when it opened. So the end time leads and
+                  the start is demoted to a caption. */}
+              <Text style={styles.prayerLabel}>{active.name.toUpperCase()} ENDS AT</Text>
+              <Text style={styles.prayerTimeHero}>
+                {to12h(active.end.toTimeString().slice(0, 5))}
+              </Text>
+              <View style={styles.prayerRemain}>
+                <Clock size={14} color={colors.primary} />
+                <Text style={styles.prayerRemainTextActive}>{activeRemaining} remaining</Text>
+              </View>
+              <Text style={styles.prayerTimeSub}>Started {to12h(active.time)}</Text>
+              {isDiscouragedTime && (
+                <Text style={styles.prayerWarning}>{isDiscouragedTime}</Text>
+              )}
+            </View>
+          ) : next ? (
             <View style={{ flex: 1 }}>
               <Text style={styles.prayerLabel}>NEXT PRAYER</Text>
-              <Text style={styles.prayerName}>{next.name} · {to12h(next.time)}</Text>
+              <Text style={styles.prayerName}>{next.name}</Text>
+              <Text style={styles.prayerTimeHero}>{to12h(next.time)}</Text>
               <View style={styles.prayerRemain}>
-                <Clock size={12} color={colors.textMuted} />
+                <Clock size={14} color={colors.textMuted} />
                 <Text style={styles.prayerRemainText}>in {remaining}</Text>
               </View>
+              {isDiscouragedTime && (
+                <Text style={styles.prayerWarning}>{isDiscouragedTime}</Text>
+              )}
             </View>
           ) : (
             <View style={{ flex: 1 }}>
-              <Text style={styles.prayerName}>Prayer Times</Text>
+              <Text style={styles.prayerTimeHero}>Prayer Times</Text>
               <View style={styles.prayerRemain}>
                 <MapPin size={12} color={colors.textMuted} />
                 <Text style={styles.prayerRemainText}>Set your location to see salah times</Text>
@@ -233,20 +272,27 @@ function makeStyles(colors: AppColors) {
 
     prayerCard: {
       flexDirection: 'row', alignItems: 'center', gap: 14,
-      marginHorizontal: 16, marginTop: 4,
+      marginHorizontal: 16, marginTop: 8, marginBottom: 12,
       backgroundColor: colors.card, borderRadius: RADIUS.xl,
       borderWidth: 1.5, borderColor: colors.cardBorder,
-      padding: 16, ...SHADOW.card,
+      padding: 24, minHeight: 200, ...SHADOW.card,
     },
     prayerIcon: {
       width: 46, height: 46, borderRadius: 14, backgroundColor: colors.primaryBg,
       alignItems: 'center', justifyContent: 'center',
     },
-    // Line-art asset is black, so tint it to follow the active theme.
     prayerIconImg: { width: 28, height: 28, tintColor: colors.primary },
-    prayerLabel: { color: colors.textMuted, fontSize: 10, fontWeight: '800', letterSpacing: 0.8 },
-    prayerName: { color: colors.text, fontSize: 16, fontWeight: '700', marginTop: 1 },
-    prayerRemain: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
-    prayerRemainText: { color: colors.textMuted, fontSize: 12 },
+    prayerLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '800', letterSpacing: 0.9 },
+    prayerName: { color: colors.textSub, fontSize: 20, fontWeight: '800', marginTop: 6, letterSpacing: -0.3 },
+    // The headline number: large enough to read at a glance from across a room.
+    prayerTimeHero: {
+      color: colors.text, fontSize: 46, fontWeight: '800',
+      marginTop: 6, letterSpacing: -1.5,
+    },
+    prayerTimeSub: { color: colors.textMuted, fontSize: 12, fontWeight: '600', marginTop: 10 },
+    prayerRemain: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14 },
+    prayerRemainText: { color: colors.textMuted, fontSize: 14, fontWeight: '600' },
+    prayerRemainTextActive: { color: colors.primary, fontSize: 15, fontWeight: '700' },
+    prayerWarning: { color: '#FF6B35', fontSize: 11, fontWeight: '600', marginTop: 10, fontStyle: 'italic' },
   });
 }

@@ -9,7 +9,7 @@ import { useTheme } from '../context/ThemeContext';
 import { completeReadingSession, getUserProfile } from '../lib/firestore';
 import { triggerHaptic } from '../lib/haptics';
 import { getSurahList } from '../services/quran-api';
-import { AYAHS_PER_SESSION, TimePerDay } from '../types';
+import { AYAHS_PER_SESSION, normalizeTimePerDay, TimePerDay } from '../types';
 import { DEPTH, RADIUS, SHADOW } from '../theme';
 
 export default function ReadingSessionScreen() {
@@ -20,7 +20,7 @@ export default function ReadingSessionScreen() {
   const [loading, setLoading] = useState(true);
   const [surahNumber, setSurahNumber] = useState(1);
   const [startAyah, setStartAyah] = useState(1);
-  const [timePerDay, setTimePerDay] = useState<TimePerDay>(3);
+  const [timePerDay, setTimePerDay] = useState<TimePerDay>(5);
   const [surahName, setSurahName] = useState('Al-Fatihah');
   const [done, setDone] = useState(false);
   const [result, setResult] = useState<{ streak: number; xp: number } | null>(null);
@@ -35,7 +35,7 @@ export default function ReadingSessionScreen() {
       const progress = profile?.quranProgress ?? { surahNumber: 1, ayahNumber: 1 };
       setSurahNumber(progress.surahNumber);
       setStartAyah(progress.ayahNumber);
-      setTimePerDay((profile?.timePerDay as TimePerDay) ?? 3);
+      setTimePerDay(normalizeTimePerDay(profile?.timePerDay));
       const meta = surahs.find((s) => s.number === progress.surahNumber);
       setSurahName(meta?.englishName ?? `Surah ${progress.surahNumber}`);
     } catch {

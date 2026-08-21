@@ -1,0 +1,150 @@
+// Covers the JS half of the reminder chain: what gets handed down to native,
+// and — critically — what must NOT be handed down when we are offline.
+
+jest.mock('react-native', () => ({
+  Platform: { OS: 'android' },
+  NativeModules: {
+    SalahAlarmModule: {
+      setSalahSchedule: jest.fn(async () => ({
+        armed: true, name: 'Fajr', timeMs: 1, exact: true, reason: 'armed_exact',
+      })),
+      setRemindersEnabled: jest.fn(async () => ({
+        armed: false, name: null, timeMs: 0, exact: false, reason: 'disabled',
+      })),
+      refreshReminders: jest.fn(async () => ({
+        armed: true, name: 'Fajr', timeMs: 1, exact: true, reason: 'armed_exact',
+      })),
+    },
+  },
+}));
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { NativeModules } from 'react-native';
+import { syncSalahReminders } from '../lib/salah-reminders';
+import {
+  calendarKey,
+  setPrayerCalendar,
+  setPrayerLocation,
+  setPrayerSettings,
+} from '../lib/prayer-storage';
+import type { RawTimings } from '../services/prayer-api';
+
+const native = (NativeModules as any).SalahAlarmModule;
+
+const LOC = { latitude: 23.8103, longitude: 90.4125, label: 'Dhaka, BD' };
+const SETTINGS = {
+  method: 3,
+  madhab: 0,
+  notificationsEnabled: true,
+  mutedPrayers: [] as never[],
+  alarms: {},
+};
+
+function day(dateISO: string): RawTimings {
+  return {
+    dateISO,
+    gregorianReadable: '',
+    hijri: '',
+    timezone: 'Asia/Dhaka',
+    latitude: LOC.latitude,
+    longitude: LOC.longitude,
+    locationLabel: LOC.label,
+    timings: {
+      Fajr: '04:17', Sunrise: '05:36', Dhuhr: '12:02',
+      Asr: '15:30', Maghrib: '18:27', Isha: '19:41', Midnight: '00:01',
+    },
+  };
+}
+
+/** Days far enough ahead that every prayer is still in the future. */
+function futureDays(count: number): RawTimings[] {
+  const out: RawTimings[] = [];
+  for (let i = 1; i <= count; i += 1) {
+    const d = new Date();
+    d.setDate(d.getDate() + i);
+    out.push(day(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`));
+  }
+  return out;
+}
+
+beforeEach(async () => {
+  jest.clearAllMocks();
+  // The AsyncStorage mock is in-memory and persists across tests in a file, so
+  // a cached calendar would otherwise leak into the offline cases below.
+  await AsyncStorage.clear();
+  await setPrayerLocation(LOC);
+  await setPrayerSettings(SETTINGS as never);
+  global.fetch = jest.fn(async () => {
+    throw new Error('offline');
+  }) as never;
+});
+
+describe('syncSalahReminders', () => {
+  it('hands native an ascending schedule built from the cached calendar', async () => {
+    await setPrayerCalendar({
+      key: calendarKey(LOC, SETTINGS),
+      days: futureDays(30),
+    });
+
+    await syncSalahReminders(SETTINGS as never);
+
+    expect(native.setSalahSchedule).toHaveBeenCalledTimes(1);
+    const [scheduleJson, bodiesJson] = native.setSalahSchedule.mock.calls[0];
+    const items = JSON.parse(scheduleJson);
+
+    expect(items.length).toBeGreaterThan(100); // 5 prayers x 30 days
+    for (let i = 1; i < items.length; i += 1) {
+      expect(items[i].t).toBeGreaterThan(items[i - 1].t);
+    }
+    // Every prayer needs body copy, or the notification falls back to a stub.
+    const bodies = JSON.parse(bodiesJson);
+    for (const p of ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']) {
+      expect(typeof bodies[p]).toBe('string');
+    }
+  });
+
+  it('does NOT overwrite native\'s schedule when offline with a cold cache', async () => {
+    // No cached calendar and fetch fails. Pushing the resulting empty list
+    // would end the reminder chain exactly when we cannot rebuild it.
+    await syncSalahReminders(SETTINGS as never);
+
+    expect(native.setSalahSchedule).not.toHaveBeenCalled();
+    expect(native.refreshReminders).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a cached calendar belonging to different settings', async () => {
+    // Cache from another location must not be used to arm alarms here.
+    await setPrayerCalendar({
+      key: calendarKey({ ...LOC, latitude: 38.72, longitude: -9.13 }, SETTINGS),
+      days: futureDays(30),
+    });
+
+    await syncSalahReminders(SETTINGS as never);
+
+    expect(native.setSalahSchedule).not.toHaveBeenCalled();
+    expect(native.refreshReminders).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables reminders instead of scheduling when the master switch is off', async () => {
+    await setPrayerCalendar({ key: calendarKey(LOC, SETTINGS), days: futureDays(30) });
+
+    await syncSalahReminders({ ...SETTINGS, notificationsEnabled: false } as never);
+
+    expect(native.setRemindersEnabled).toHaveBeenCalledWith(false);
+    expect(native.setSalahSchedule).not.toHaveBeenCalled();
+  });
+});
+
+describe('calendarKey', () => {
+  it('changes when location, method or madhab changes', () => {
+    const base = calendarKey(LOC, SETTINGS);
+    expect(calendarKey({ ...LOC, latitude: 38.72 }, SETTINGS)).not.toBe(base);
+    expect(calendarKey(LOC, { ...SETTINGS, method: 2 })).not.toBe(base);
+    expect(calendarKey(LOC, { ...SETTINGS, madhab: 1 })).not.toBe(base);
+  });
+
+  it('is stable under GPS jitter below ~1km', () => {
+    const base = calendarKey(LOC, SETTINGS);
+    expect(calendarKey({ ...LOC, latitude: LOC.latitude + 0.0004 }, SETTINGS)).toBe(base);
+  });
+});

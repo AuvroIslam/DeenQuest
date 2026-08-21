@@ -18,6 +18,8 @@ export interface WidgetPalette {
   text: WColor;
   textDim: WColor;
   muted: WColor;
+  /** Discouraged-time warning; readable on both wallpapers. */
+  warn: WColor;
 }
 
 export const DARK_WIDGET: WidgetPalette = {
@@ -29,6 +31,7 @@ export const DARK_WIDGET: WidgetPalette = {
   text: '#F0EEFF',
   textDim: '#EDE9FE',
   muted: '#9D99CC',
+  warn: '#FCA5A5',
 };
 
 export const LIGHT_WIDGET: WidgetPalette = {
@@ -47,6 +50,7 @@ export const LIGHT_WIDGET: WidgetPalette = {
   text: '#1E1B4B',
   textDim: '#F5F3FF',
   muted: '#5B5486',
+  warn: '#B91C1C',
 };
 
 export type WidgetTheme = 'light' | 'dark';

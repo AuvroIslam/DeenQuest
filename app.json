@@ -33,17 +33,25 @@
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.SCHEDULE_EXACT_ALARM"
       ],
-      "googleServicesFile": "./google-services.json"
+      "googleServicesFile": "./google-services.json",
+      "versionCode": 1,
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "plugins": [
       [
+        "expo-av",
+        {
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-notifications",
         {
-          "icon": "./assets/icon.png",
-          "color": "#7C3AED",
-          "sounds": [
-            "./assets/salah_alarm.wav"
-          ]
+          "icon": "./assets/NoticatonBar.png",
+          "color": "#7C3AED"
         }
       ],
       [
@@ -109,7 +117,7 @@
       ],
       "@react-native-google-signin/google-signin",
       "expo-dev-client",
-      "./plugins/withAlarmQueries"
+      "./plugins/withSalahAlarm"
     ],
     "extra": {
       "eas": {

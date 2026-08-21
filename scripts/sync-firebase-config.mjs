@@ -12,7 +12,11 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const gsPath = path.join(root, 'google-services.json');
 const envPath = path.join(root, '.env');
 const easPath = path.join(root, 'eas.json');
+const rcPath = path.join(root, '.firebaserc');
 const EXPECTED_PACKAGE = 'com.deenquest.mobile';
+// The hackathon submission's Firebase project. DeenQuest must not ship against
+// it — see CLAUDE.md on the competition rule.
+const SHARED_PROJECT = 'quranhackathon';
 
 function die(msg) { console.error(`\n✖ ${msg}\n`); process.exit(1); }
 
@@ -60,11 +64,41 @@ if (fs.existsSync(easPath)) {
   fs.writeFileSync(easPath, JSON.stringify(eas, null, 2) + '\n');
 }
 
-console.log('\n✔ Synced Firebase config → .env and eas.json\n');
+// --- write .firebaserc so `firebase deploy --only firestore:rules` works ---
+// Deliberately skipped while we are still on the shared project: pointing the
+// Firebase CLI at it means one stray `firebase deploy` overwrites the
+// hackathon app's live Firestore rules.
+const wroteRc = Boolean(projectId) && projectId !== SHARED_PROJECT;
+if (wroteRc) {
+  fs.writeFileSync(rcPath, JSON.stringify({ projects: { default: projectId } }, null, 2) + '\n');
+} else if (fs.existsSync(rcPath)) {
+  fs.rmSync(rcPath);
+}
+
+console.log(`\n✔ Synced Firebase config → .env, eas.json${wroteRc ? ' and .firebaserc' : ''}\n`);
 for (const [k, v] of Object.entries(cfg)) {
   const shown = v || '(MISSING)';
   console.log(`  ${k} = ${shown}`);
 }
+// Google Sign-In only works on builds signed by a certificate registered here,
+// and there are three different ones (debug / EAS / Play App Signing).
+const shas = (gs.client ?? [])
+  .flatMap((c) => c.oauth_client ?? [])
+  .map((o) => o.android_info?.certificate_hash)
+  .filter(Boolean)
+  .map((h) => h.toUpperCase().match(/../g).join(':'));
+console.log(`\n  SHA-1 certificates registered: ${shas.length ? '' : '(none)'}`);
+for (const s of shas) console.log(`    ${s}`);
+if (!shas.length) {
+  console.log('    ⚠ Google Sign-In will fail on every build until you add at least one.');
+}
+
+if (projectId === SHARED_PROJECT) {
+  console.log(`\n⚠ This is still the shared "${SHARED_PROJECT}" project used by the`);
+  console.log('  hackathon submission. Create a dedicated Firebase project for');
+  console.log('  DeenQuest and re-run this script before shipping.');
+}
+
 if (!cfg.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID) {
   console.log('\n⚠ No Web OAuth client (client_type 3) found in google-services.json.');
   console.log('  Google Sign-In needs it. Enable Authentication → Google in Firebase,');

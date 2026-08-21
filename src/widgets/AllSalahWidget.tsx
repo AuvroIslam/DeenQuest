@@ -21,8 +21,16 @@ function PrayerCol({ p, C }: { p: WidgetPrayer; C: WidgetPalette }) {
         backgroundColor: bg,
       }}
     >
-      <TextWidget text={p.name} style={{ fontSize: 12, color: nameColor, fontWeight: 'bold' }} />
-      <TextWidget text={p.time12} style={{ fontSize: 11, color: timeColor, marginTop: 3 }} />
+      {/* paddingBottom keeps descenders in — without it the "j" in Fajr and
+          the "g" in Maghrib are clipped and read as "Fair" and "Maqhrib". */}
+      <TextWidget
+        text={p.name}
+        style={{ fontSize: 12, color: nameColor, fontWeight: 'bold', paddingBottom: 3 }}
+      />
+      <TextWidget
+        text={p.time12}
+        style={{ fontSize: 11, color: timeColor, marginTop: 1, paddingBottom: 2 }}
+      />
     </FlexWidget>
   );
 }
@@ -65,22 +73,41 @@ export function AllSalahWidget({ data, theme = 'dark' }: { data: WidgetData; the
               marginBottom: 10,
             }}
           >
-            <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <TextWidget text={data.nextName} style={{ fontSize: 16, color: C.text, fontWeight: 'bold' }} />
+            {/* Absolute times only. The widget refreshes at most every ~30
+                minutes, so a countdown would be wrong most of the time. */}
+            <TextWidget
+              text={data.activeName !== '' ? `${data.activeName} ends` : `${data.nextName} at`}
+              style={{ fontSize: 13, color: C.muted, fontWeight: 'bold', paddingBottom: 2 }}
+            />
+            <TextWidget
+              text={data.activeName !== '' ? data.activeEnds12 : data.nextTime12}
+              style={{ fontSize: 32, color: C.text, fontWeight: 'bold', paddingBottom: 4 }}
+            />
+            {/* Just the name: the current window's end time IS the next
+                prayer's start, so repeating the number says nothing. */}
+            {data.activeName !== '' && (
               <TextWidget
-                text={`  ${data.nextTime12}`}
-                style={{ fontSize: 14, color: C.primary, fontWeight: 'bold' }}
+                text={`next · ${data.nextName}`}
+                style={{ fontSize: 11, color: C.muted, paddingBottom: 2 }}
               />
-            </FlexWidget>
-            <TextWidget
-              text={data.remaining === 'now' ? "It's time" : data.remaining}
-              style={{ fontSize: 36, color: C.text, fontWeight: 'bold', marginTop: 1 }}
-            />
-            <TextWidget
-              text={data.remaining === 'now' ? 'right now' : `until ${data.nextName}`}
-              style={{ fontSize: 11, color: C.muted, marginTop: 1 }}
-            />
+            )}
           </FlexWidget>
+
+          {/* Discouraged period — the one we are in, or the next one still to
+              come today, so the user sees it before it arrives. */}
+          {data.makruhLabel !== '' && (
+            <TextWidget
+              text={data.makruhLabel}
+              style={{
+                fontSize: 11,
+                color: data.makruhIsNow ? C.warn : C.muted,
+                fontWeight: 'bold',
+                width: 'match_parent',
+                textAlign: 'center',
+                marginBottom: 8,
+              }}
+            />
+          )}
 
           {/* 5 prayers — natural height; the column below spreads the sections */}
           <FlexWidget style={{ flexDirection: 'row', width: 'match_parent' }}>

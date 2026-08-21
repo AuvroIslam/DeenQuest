@@ -10,14 +10,15 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyB8nRaE9Tm8C7ncRz3FfQrrE3GL8OjvCrY",
-        "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN": "quranhackathon.firebaseapp.com",
-        "EXPO_PUBLIC_FIREBASE_PROJECT_ID": "quranhackathon",
-        "EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET": "quranhackathon.firebasestorage.app",
-        "EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID": "94900107612",
-        "EXPO_PUBLIC_FIREBASE_APP_ID": "1:94900107612:android:03883149b3dc1f04c5e999",
-        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "94900107612-b5ldjmgljcdf4i2lckoui4pjqvkrp73a.apps.googleusercontent.com"
-      }
+        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyAX45AEIPTB2FwnWQ8az5DQv0YQL3KymCU",
+        "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN": "deenquest-b6337.firebaseapp.com",
+        "EXPO_PUBLIC_FIREBASE_PROJECT_ID": "deenquest-b6337",
+        "EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET": "deenquest-b6337.firebasestorage.app",
+        "EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID": "912969629076",
+        "EXPO_PUBLIC_FIREBASE_APP_ID": "1:912969629076:android:aea2dea73375201877a381",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "912969629076-s9lgrppfhd400hjqmp3vps3grq7flrad.apps.googleusercontent.com"
+      },
+      "credentialsSource": "local"
     },
     "preview": {
       "distribution": "internal",
@@ -25,28 +26,31 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyB8nRaE9Tm8C7ncRz3FfQrrE3GL8OjvCrY",
-        "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN": "quranhackathon.firebaseapp.com",
-        "EXPO_PUBLIC_FIREBASE_PROJECT_ID": "quranhackathon",
-        "EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET": "quranhackathon.firebasestorage.app",
-        "EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID": "94900107612",
-        "EXPO_PUBLIC_FIREBASE_APP_ID": "1:94900107612:android:03883149b3dc1f04c5e999",
-        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "94900107612-b5ldjmgljcdf4i2lckoui4pjqvkrp73a.apps.googleusercontent.com"
-      }
+        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyAX45AEIPTB2FwnWQ8az5DQv0YQL3KymCU",
+        "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN": "deenquest-b6337.firebaseapp.com",
+        "EXPO_PUBLIC_FIREBASE_PROJECT_ID": "deenquest-b6337",
+        "EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET": "deenquest-b6337.firebasestorage.app",
+        "EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID": "912969629076",
+        "EXPO_PUBLIC_FIREBASE_APP_ID": "1:912969629076:android:aea2dea73375201877a381",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "912969629076-s9lgrppfhd400hjqmp3vps3grq7flrad.apps.googleusercontent.com"
+      },
+      "credentialsSource": "local"
     },
     "production": {
       "android": {
-        "buildType": "apk"
+        "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyB8nRaE9Tm8C7ncRz3FfQrrE3GL8OjvCrY",
-        "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN": "quranhackathon.firebaseapp.com",
-        "EXPO_PUBLIC_FIREBASE_PROJECT_ID": "quranhackathon",
-        "EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET": "quranhackathon.firebasestorage.app",
-        "EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID": "94900107612",
-        "EXPO_PUBLIC_FIREBASE_APP_ID": "1:94900107612:android:03883149b3dc1f04c5e999",
-        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "94900107612-b5ldjmgljcdf4i2lckoui4pjqvkrp73a.apps.googleusercontent.com"
-      }
+        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyAX45AEIPTB2FwnWQ8az5DQv0YQL3KymCU",
+        "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN": "deenquest-b6337.firebaseapp.com",
+        "EXPO_PUBLIC_FIREBASE_PROJECT_ID": "deenquest-b6337",
+        "EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET": "deenquest-b6337.firebasestorage.app",
+        "EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID": "912969629076",
+        "EXPO_PUBLIC_FIREBASE_APP_ID": "1:912969629076:android:aea2dea73375201877a381",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "912969629076-s9lgrppfhd400hjqmp3vps3grq7flrad.apps.googleusercontent.com"
+      },
+      "autoIncrement": true,
+      "credentialsSource": "local"
     }
   },
   "submit": {
