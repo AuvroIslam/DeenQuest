@@ -12,12 +12,15 @@
 export const PRIVACY_POLICY_URL =
   'https://auvroislam.github.io/DeenQuest/privacy-policy.html';
 
-/** Public deletion-request page, for people who cannot open the app. */
-export const DELETE_ACCOUNT_URL =
-  'https://auvroislam.github.io/DeenQuest/privacy-policy.html#delete';
+/**
+ * Public deletion-request form, for people who cannot open the app. Play's
+ * Data safety section wants a URL anyone can reach without signing in — keep
+ * the form's "collect email addresses / limit to 1 response" options off.
+ */
+export const DELETE_ACCOUNT_URL = 'https://forms.gle/XXZd6pvTAGtiYUtW7';
 
 /** Shown in the policy and used for deletion requests by mail. */
-export const CONTACT_EMAIL = 'deenquest.app@gmail.com';
+export const CONTACT_EMAIL = 'contact@logarithmstudio.com';
 
 /** Bumped when the policy text changes materially. */
 export const POLICY_UPDATED = '23 August 2026';
@@ -70,7 +73,8 @@ export const PRIVACY_POLICY: PolicySection[] = [
     heading: 'Deleting your account',
     body: [
       'Open Profile → Delete Account. This permanently removes your account and everything stored with it — progress, streak, XP, and bookmarks. It cannot be undone, and it takes effect immediately.',
-      `If you cannot open the app, write to ${CONTACT_EMAIL} from the address you signed up with and we will delete the account within 30 days.`,
+      `If you cannot open the app, use the deletion request form linked on our web policy, or write to ${CONTACT_EMAIL} from the address you signed up with. Either way the account is deleted within 30 days.`,
+      'Nothing is kept afterwards — there is no backup copy and no retention period.',
     ],
   },
   {
