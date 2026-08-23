@@ -8,7 +8,7 @@ import {
   ActivityIndicator, Modal, Pressable, RefreshControl,
   ScrollView, StyleSheet, Switch, Text, TextInput, View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import PrayerAlarmSheet from '../components/PrayerAlarmSheet';
 import SalahAlarmStatus from '../components/SalahAlarmStatus';
 import { useTheme } from '../context/ThemeContext';
@@ -18,6 +18,7 @@ import {
   setPrayerLocation, setPrayerSettings,
 } from '../lib/prayer-storage';
 import { syncPrayerData } from '../lib/prayer-sync';
+import { resolveAlarmTime } from '../lib/salah-reminders';
 import {
   buildPrayerWindows, CALC_METHODS, formatRemaining, getActivePrayer, getNextPrayer,
   MADHABS, makruhForPrayer, PrayerWindow, RawTimings, to12h,
@@ -213,7 +214,9 @@ export default function SalahScreen() {
                         countdown survives, because nothing else carries it. */}
                     {isNext && (
                       <View style={styles.statusPillNext}>
-                        <Text style={styles.statusPillNextText}>in {formatRemaining(remainingMs)}</Text>
+                        <Text style={styles.statusPillNextText} numberOfLines={1}>
+                          in {formatRemaining(remainingMs)}
+                        </Text>
                       </View>
                     )}
                     <Pressable
@@ -222,7 +225,7 @@ export default function SalahScreen() {
                       style={[styles.alarmBtn, alarmSet && styles.alarmBtnOn]}
                       accessibilityLabel={
                         alarmSet
-                          ? `Alarm set for ${w.name} at ${dateTo12h(new Date(w.start.getTime() + settings.alarms[w.name]! * 60000))}`
+                          ? `Alarm set for ${w.name} at ${dateTo12h(new Date(resolveAlarmTime(w, settings.alarms[w.name]!).at))}`
                           : `Set an alarm for ${w.name}`
                       }
                     >
@@ -242,15 +245,13 @@ export default function SalahScreen() {
 
       {alarmFor && (
         <PrayerAlarmSheet
-          name={alarmFor.name}
-          start={alarmFor.start}
-          end={alarmFor.end}
+          prayer={alarmFor}
           current={settings.alarms?.[alarmFor.name]}
           onClose={() => setAlarmForPrayer(null)}
-          onChoose={(offset) => {
+          onChoose={(alarm) => {
             const nextAlarms = { ...(settings.alarms ?? {}) };
-            if (offset === null) delete nextAlarms[alarmFor.name];
-            else nextAlarms[alarmFor.name] = offset;
+            if (alarm === null) delete nextAlarms[alarmFor.name];
+            else nextAlarms[alarmFor.name] = alarm;
             setAlarmForPrayer(null);
             saveSettings({ ...settings, alarms: nextAlarms });
           }}
@@ -337,6 +338,8 @@ function SettingsSheet({ open, onClose, settings, onChange, onChangeLocationGps,
   styles: ReturnType<typeof makeStyles>; colors: AppColors;
 }) {
   const [methodPickerOpen, setMethodPickerOpen] = useState(false);
+  // Clears the gesture bar / three-button nav, which sits over the sheet's foot.
+  const insets = useSafeAreaInsets();
   const [city, setCity] = useState('');
 
   const methodName = CALC_METHODS.find((m) => m.id === settings.method)?.name ?? 'Custom';
@@ -344,7 +347,10 @@ function SettingsSheet({ open, onClose, settings, onChange, onChangeLocationGps,
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.sheetOverlay} onPress={onClose}>
-        <Pressable style={styles.sheet} onPress={() => {}}>
+        <Pressable
+          style={[styles.sheet, { paddingBottom: Math.max(24, insets.bottom + 12) }]}
+          onPress={() => {}}
+        >
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>Prayer Settings</Text>
             <Pressable onPress={onClose} hitSlop={8}><X size={20} color={colors.textMuted} /></Pressable>
@@ -484,7 +490,12 @@ function makeStyles(colors: AppColors) {
       ...SHADOW.strong,
     },
     prayerRowNext: { borderColor: `${colors.primary}66` },
-    prayerLeft: { gap: 3 },
+    // flexShrink alone is not enough: a flex child's default minWidth is
+    // `auto`, so the makruh line ("Avoid 11:51 AM – 12:01 PM (midday sun)")
+    // sets a floor equal to its unwrapped width and shoves the countdown pill
+    // and alarm button off the right edge on narrower screens. flex:1 plus an
+    // explicit minWidth:0 lets the text wrap instead.
+    prayerLeft: { flex: 1, minWidth: 0, gap: 3 },
     prayerName: { color: colors.text, fontSize: 16, fontWeight: '700' },
     prayerNameHi: { color: colors.primary },
     makruhNote: {
@@ -494,7 +505,7 @@ function makeStyles(colors: AppColors) {
     makruhNoteNow: { color: colors.error, fontWeight: '700' },
     midnightNote: { color: colors.textMuted, fontSize: 11, marginTop: 2, fontStyle: 'italic' },
     prayerWindow: { color: colors.textMuted, fontSize: 12 },
-    prayerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    prayerRight: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0, marginLeft: 8 },
     alarmBtn: {
       width: 36, height: 36, borderRadius: RADIUS.full,
       alignItems: 'center', justifyContent: 'center',
@@ -532,7 +543,8 @@ function makeStyles(colors: AppColors) {
     sheetOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
     sheet: {
       backgroundColor: colors.card, borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl,
-      paddingHorizontal: 20, paddingTop: 18, paddingBottom: 28, maxHeight: '85%',
+      // paddingBottom is applied at the call site, from the safe-area inset.
+      paddingHorizontal: 20, paddingTop: 18, maxHeight: '85%',
     },
     sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
     sheetTitle: { color: colors.text, fontSize: 18, fontWeight: '800' },

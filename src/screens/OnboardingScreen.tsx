@@ -15,7 +15,9 @@ export const ONBOARDING_KEY = '@deenquest_onboarded';
 const SLIDES = [
   {
     id: '1',
-    title: 'Finish the Quran,\n3 minutes a day',
+    // 5 is the smallest plan in GoalSetupScreen's TIME_OPTIONS — promising a
+    // shorter commitment than the app actually offers reads as a bait.
+    title: 'Finish the Quran,\n5 minutes a day',
     sub: 'Read or listen to a little every day and complete the whole Quran, one session at a time.',
     image: require('../../elementsApp/waving_onboarding-removebg-preview.png'),
   },

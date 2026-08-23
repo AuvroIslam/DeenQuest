@@ -1,4 +1,3 @@
-import { Audio } from 'expo-av';
 import { Bookmark, BookmarkCheck, Pause, Play } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -8,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { isBookmarked, toggleBookmark } from '../lib/firestore';
 import { triggerHaptic } from '../lib/haptics';
+import { AyahQueuePlayer, formatRate, nextRate } from '../lib/quran-audio';
 import { getSurah } from '../services/quran-api';
 import { DEPTH, RADIUS, SHADOW } from '../theme';
 import BookmarkCollectionModal from './BookmarkCollectionModal';
@@ -31,7 +31,7 @@ interface Props {
 
 export default function QuranReadingSession({ surahName, surahNumber, startAyah, ayahCount, onComplete }: Props) {
   const { uid } = useAuth();
-  const { colors, translationId, hapticsEnabled } = useTheme();
+  const { colors, translationId, hapticsEnabled, reciteRate, setReciteRate } = useTheme();
   const [ayahs, setAyahs] = useState<AyahData[]>([]);
   const [bookmarked, setBookmarked] = useState<Record<string, boolean>>({});
   const [bmLoading, setBmLoading] = useState<Record<string, boolean>>({});
@@ -44,14 +44,41 @@ export default function QuranReadingSession({ surahName, surahNumber, startAyah,
   const [playingIndex, setPlayingIndex] = useState<number | null>(null);
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
   const [completePressed, setCompletePressed] = useState(false);
-  const soundRef = useRef<Audio.Sound | null>(null);
   const ayahsRef = useRef<AyahData[]>([]);
+
+  // One player for the life of the component. The callbacks only touch state
+  // setters and the markRead helper, both stable, so the queue survives every
+  // re-render — re-creating it would drop the buffered lookahead each time an
+  // ayah gets marked read.
+  const playerRef = useRef<AyahQueuePlayer | null>(null);
+  if (playerRef.current === null) {
+    playerRef.current = new AyahQueuePlayer({
+      onTrack: (i) => setPlayingIndex(i),
+      onPlayingChange: setIsAudioPlaying,
+      onTrackFinished: (i) => markRead(i),
+      onQueueEnd: () => setPlayingIndex(null),
+      onError: () => setPlayingIndex(null),
+    });
+  }
+  const player = playerRef.current;
 
   useEffect(() => { ayahsRef.current = ayahs; }, [ayahs]);
 
+  // Feed the queue whenever the ayah list changes. Keyed by verse, so marking
+  // one read (which rebuilds the array) is a no-op for the player.
+  useEffect(() => {
+    player.setTracks(ayahs.map((a) => ({
+      key: `${surahNumber}:${a.numberInSurah}`,
+      url: a.audioUrl,
+    })));
+  }, [ayahs, player, surahNumber]);
+
+  useEffect(() => { player.setRate(reciteRate); }, [player, reciteRate]);
+
+  useEffect(() => () => { player.release(); }, [player]);
+
   useEffect(() => {
     fetchAyahs();
-    return () => { soundRef.current?.unloadAsync().catch(() => {}); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [surahNumber, startAyah, ayahCount]);
 
@@ -91,71 +118,26 @@ export default function QuranReadingSession({ surahName, surahNumber, startAyah,
     }
   };
 
-  const startPlaying = async (index: number) => {
-    const all = ayahsRef.current;
-    if (index < 0 || index >= all.length) return;
-    if (soundRef.current) {
-      await soundRef.current.stopAsync().catch(() => {});
-      await soundRef.current.unloadAsync().catch(() => {});
-      soundRef.current = null;
-    }
-    setPlayingIndex(index);
-    setIsAudioPlaying(true);
-    try {
-      await Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: all[index].audioUrl },
-        { shouldPlay: true },
-      );
-      soundRef.current = sound;
-      sound.setOnPlaybackStatusUpdate((status) => {
-        if (!status.isLoaded) return;
-        if (status.didJustFinish) {
-          sound.unloadAsync();
-          soundRef.current = null;
-          markRead(index);
-          const next = index + 1;
-          if (next < ayahsRef.current.length) {
-            startPlaying(next);
-          } else {
-            setPlayingIndex(null);
-            setIsAudioPlaying(false);
-          }
-        }
-      });
-    } catch {
-      setPlayingIndex(null);
-      setIsAudioPlaying(false);
-    }
-  };
-
   const playAyah = async (index: number) => {
-    if (playingIndex === index && soundRef.current) {
-      if (isAudioPlaying) {
-        await soundRef.current.pauseAsync().catch(() => {});
-        setIsAudioPlaying(false);
-      } else {
-        await soundRef.current.playAsync().catch(() => {});
-        setIsAudioPlaying(true);
-      }
+    if (playingIndex === index) {
+      await (isAudioPlaying ? player.pause() : player.resume());
       return;
     }
-    await startPlaying(index);
+    await player.playAt(index);
   };
 
   const handleGlobalPlayPause = async () => {
-    if (playingIndex !== null && soundRef.current) {
-      if (isAudioPlaying) {
-        await soundRef.current.pauseAsync().catch(() => {});
-        setIsAudioPlaying(false);
-      } else {
-        await soundRef.current.playAsync().catch(() => {});
-        setIsAudioPlaying(true);
-      }
+    if (playingIndex !== null) {
+      await (isAudioPlaying ? player.pause() : player.resume());
       return;
     }
     const firstUnread = ayahsRef.current.findIndex((a) => !a.read);
-    await startPlaying(firstUnread >= 0 ? firstUnread : 0);
+    await player.playAt(firstUnread >= 0 ? firstUnread : 0);
+  };
+
+  const cycleRate = () => {
+    triggerHaptic(hapticsEnabled, 'tick');
+    setReciteRate(nextRate(reciteRate));
   };
 
   const handleBookmark = async (verseKey: string, arabic: string, translation: string) => {
@@ -181,8 +163,7 @@ export default function QuranReadingSession({ surahName, surahNumber, startAyah,
 
   const handleComplete = () => {
     triggerHaptic(hapticsEnabled, 'medium');
-    soundRef.current?.stopAsync().catch(() => {});
-    soundRef.current?.unloadAsync().catch(() => {});
+    player.stop();
     const lastAyah = startAyah + ayahCount - 1;
     if (lastAyah >= totalInSurah) {
       const nextSurah = surahNumber < 114 ? surahNumber + 1 : 1;
@@ -205,7 +186,18 @@ export default function QuranReadingSession({ surahName, surahNumber, startAyah,
     },
     retryText: { color: colors.primary, fontWeight: '600' },
 
-    titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+    titleBlock: { flex: 1, minWidth: 0 },
+    headerControls: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
+    rateBtn: {
+      minWidth: 48, height: 34, paddingHorizontal: 10, borderRadius: RADIUS.full,
+      backgroundColor: colors.primaryBg,
+      borderWidth: 1.5, borderColor: colors.cardBorder,
+      alignItems: 'center', justifyContent: 'center',
+    },
+    rateBtnOn: { borderColor: colors.primary },
+    rateText: { color: colors.textSub, fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
+    rateTextOn: { color: colors.primary },
     globalPlayBtn: {
       width: 44, height: 44, borderRadius: 22,
       backgroundColor: colors.primaryBg,
@@ -284,18 +276,31 @@ export default function QuranReadingSession({ surahName, surahNumber, startAyah,
   return (
     <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
       <View style={styles.titleRow}>
-        <View>
+        <View style={styles.titleBlock}>
           <Text style={styles.title}>Today's Reading</Text>
-          <Text style={styles.sub}>{surahName} · Ayahs {startAyah}–{startAyah + ayahs.length - 1}</Text>
+          <Text style={styles.sub} numberOfLines={1}>
+            {surahName} · Ayahs {startAyah}–{startAyah + ayahs.length - 1}
+          </Text>
         </View>
-        <Pressable
-          onPress={handleGlobalPlayPause}
-          style={[styles.globalPlayBtn, (playingIndex !== null && isAudioPlaying) && styles.globalPlayBtnActive]}
-        >
-          {(playingIndex !== null && isAudioPlaying)
-            ? <Pause size={18} color={colors.white} fill={colors.white} />
-            : <Play size={18} color={colors.primary} fill={colors.primary} />}
-        </Pressable>
+        <View style={styles.headerControls}>
+          <Pressable
+            onPress={cycleRate}
+            style={[styles.rateBtn, reciteRate !== 1 && styles.rateBtnOn]}
+            accessibilityLabel={`Recitation speed ${formatRate(reciteRate)}. Tap to change.`}
+          >
+            <Text style={[styles.rateText, reciteRate !== 1 && styles.rateTextOn]}>
+              {formatRate(reciteRate)}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={handleGlobalPlayPause}
+            style={[styles.globalPlayBtn, (playingIndex !== null && isAudioPlaying) && styles.globalPlayBtnActive]}
+          >
+            {(playingIndex !== null && isAudioPlaying)
+              ? <Pause size={18} color={colors.white} fill={colors.white} />
+              : <Play size={18} color={colors.primary} fill={colors.primary} />}
+          </Pressable>
+        </View>
       </View>
 
       {ayahs.map((ayah, index) => {

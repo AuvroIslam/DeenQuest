@@ -9,11 +9,14 @@
 
 import { NativeModules, Platform } from 'react-native';
 import {
+  buildPrayerWindows,
   fetchMonthTimings,
   localISODate,
+  MAKRUH_SUNSET_MIN,
   PRAYER_ORDER,
   PrayerName,
   prayerStartTimes,
+  PrayerWindow,
   RawTimings,
 } from '../services/prayer-api';
 import {
@@ -21,6 +24,7 @@ import {
   getPrayerCalendar,
   getPrayerLocation,
   getPrayerSettings,
+  PrayerAlarm,
   PrayerLocation,
   PrayerSettings,
   setPrayerCalendar,
@@ -133,6 +137,99 @@ async function ensureCalendar(
   return cached?.key === key ? (cached.days ?? []) : [];
 }
 
+// ── Where a user's alarm sits inside its prayer window ───────────────
+
+/**
+ * The instant an end-anchored alarm counts back from — the last moment the
+ * prayer is still comfortably prayable, which is not always the next prayer:
+ *
+ *   - **Asr** ends for our purposes when the discouraged sunset period begins,
+ *     15 minutes before Maghrib. An alarm inside that stretch would be calling
+ *     the user to a prayer they should no longer be starting.
+ *   - **Isha** ends at Islamic midnight, the preferred deadline the Salah list
+ *     already shows. Its true end is Fajr, reachable through the `last` anchor.
+ *   - Everything else ends where the next prayer begins.
+ */
+export function alarmEndFor(w: PrayerWindow): Date {
+  if (w.name === 'Asr') return new Date(w.end.getTime() - MAKRUH_SUNSET_MIN * 60_000);
+  if (w.name === 'Isha' && w.midnight) return w.midnight;
+  return w.end;
+}
+
+export interface AlarmOption extends PrayerAlarm {
+  label: string;
+}
+
+/**
+ * What the end of the window is called on the label.
+ *
+ * Naming the actual anchor is what lets the picker drop its explanations: Asr's
+ * end is where prayer becomes forbidden, Isha's is the preferred deadline.
+ */
+function endPhrase(name: PrayerName): string {
+  if (name === 'Asr') return 'forbidden time';
+  if (name === 'Isha') return 'Isha preferred time';
+  return `${name} ends`;
+}
+
+/**
+ * The stops a user can place an alarm on, in window order.
+ *
+ * Isha alone gets a fifth: its window runs past midnight to Fajr, so someone
+ * who has not prayed by the preferred deadline still has hours left, and this
+ * is the alarm that catches them before the window really closes.
+ */
+export function alarmOptionsFor(name: PrayerName): AlarmOption[] {
+  const options: AlarmOption[] = [
+    { anchor: 'start', minutes: 15, label: `15 min after ${name} starts` },
+    { anchor: 'start', minutes: 30, label: `30 min after ${name} starts` },
+    { anchor: 'end', minutes: 30, label: `30 min before ${endPhrase(name)}` },
+    { anchor: 'end', minutes: 15, label: `15 min before ${endPhrase(name)}` },
+  ];
+  if (name === 'Isha') {
+    options.push({ anchor: 'last', minutes: 15, label: '15 min before Isha ends' });
+  }
+  return options;
+}
+
+export function sameAlarm(a: PrayerAlarm | undefined, b: PrayerAlarm | undefined): boolean {
+  return !!a && !!b && a.anchor === b.anchor && a.minutes === b.minutes;
+}
+
+/**
+ * Turn a stored alarm into an actual instant for one day's window.
+ *
+ * The single implementation behind both the picker's preview and the schedule
+ * itself, so what the sheet promises is exactly what gets armed.
+ *
+ * `clamped` reports that the window was too short to honour the offset — a
+ * 30-minute lead needs a window longer than 30 minutes, which is not
+ * guaranteed for Fajr or Maghrib at high latitudes. Rather than firing outside
+ * the window (useless, and for Asr actively wrong), it falls back to the
+ * middle of whatever window there is.
+ */
+export function resolveAlarmTime(
+  w: PrayerWindow,
+  alarm: PrayerAlarm,
+): { at: number; clamped: boolean } {
+  const start = w.start.getTime();
+  // The bound is the usable end even for a start-anchored alarm: "30 min after
+  // Asr starts" must still land before the sunset period opens.
+  const bound = (alarm.anchor === 'last' ? w.end : alarmEndFor(w)).getTime();
+  const offsetMs = Math.max(0, alarm.minutes) * 60_000;
+  const span = bound - start;
+
+  if (span <= 0) return { at: start, clamped: true };
+  if (span <= offsetMs) {
+    // Rounded down to the minute so a clamped alarm still reads as a clock time.
+    return { at: start + Math.floor(span / 2 / 60_000) * 60_000, clamped: true };
+  }
+  return {
+    at: alarm.anchor === 'start' ? start + offsetMs : bound - offsetMs,
+    clamped: false,
+  };
+}
+
 /** What should happen when an instant comes due. */
 export type InstantKind = 'notify' | 'ring';
 
@@ -167,19 +264,26 @@ export function buildInstants(
           out.push({ n: name, t: start.getTime(), k: 'notify' });
         }
       }
+    }
 
-      // The offset is re-applied to each day's own start time, which is what
-      // keeps a user's alarm inside the window as the prayer drifts.
-      const offset = alarms[name];
-      if (typeof offset === 'number') {
-        const at = start.getTime() + offset * 60_000;
-        if (at > now.getTime()) out.push({ n: name, t: at, k: 'ring' });
-      }
+    // Alarms are resolved against the day's own window, not just its start —
+    // an end-anchored one has to move with both edges. That is what keeps
+    // "30 min before Asr ends" 30 minutes before the end all year, instead of
+    // creeping out of the window as the window's length changes.
+    for (const w of buildPrayerWindows(day)) {
+      const alarm = alarms[w.name];
+      if (!alarm) continue;
+      const { at } = resolveAlarmTime(w, alarm);
+      if (at > now.getTime()) out.push({ n: w.name, t: at, k: 'ring' });
     }
   }
 
-  out.sort((a, b) => a.t - b.t);
-  return out.slice(0, MAX_INSTANTS);
+  // Ring before notify on a tie, then drop the loser: native arms one alarm at
+  // a time, so two instants sharing a millisecond can only ever fire once — and
+  // between a ring and a quiet notification, the ring is the one to keep.
+  out.sort((a, b) => a.t - b.t || (a.k === b.k ? 0 : a.k === 'ring' ? -1 : 1));
+  const unique = out.filter((x, i) => i === 0 || x.t !== out[i - 1].t);
+  return unique.slice(0, MAX_INSTANTS);
 }
 
 /**
@@ -250,6 +354,22 @@ export async function refreshReminders(): Promise<ArmResult | null> {
 export async function getReminderStatus(): Promise<ReminderStatus | null> {
   if (!nativeRemindersAvailable()) return null;
   return SalahAlarmModule!.getReminderStatus().catch(() => null);
+}
+
+/**
+ * Whether Android will let us arm an *exact* alarm right now.
+ *
+ * This is not cosmetic for the ringing alarms a user sets inside a prayer
+ * window: Android 12+ only exempts an exact-alarm-triggered receiver from the
+ * background foreground-service ban, so without the permission the ring service
+ * cannot start and the alarm degrades to a notification at a loose time. Any
+ * platform without the concept (iOS, pre-Android 12) reports true.
+ */
+export async function canScheduleExactAlarms(): Promise<boolean> {
+  if (!nativeRemindersAvailable()) return true;
+  const status = await getReminderStatus();
+  // A failed status read must not lock the user out of setting an alarm.
+  return status ? status.canScheduleExact : true;
 }
 
 /** Opens Android's "Alarms & reminders" screen. False if there is none. */

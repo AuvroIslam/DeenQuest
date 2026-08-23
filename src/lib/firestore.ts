@@ -13,6 +13,7 @@ export interface UserProfile {
   streak: number;
   createdAt: string;
   lastActive: string;
+  privacyAcceptedAt?: string;
   lastSessionDate?: string;
   timePerDay?: TimePerDay | null;
   quranProgress?: QuranProgress | null;
@@ -32,6 +33,9 @@ export function newUserDoc(name: string, email: string) {
   return {
     name,
     email,
+    // When this account accepted the privacy policy. Recorded at sign-up
+    // because that is the only moment consent is actually given.
+    privacyAcceptedAt: new Date().toISOString(),
     xp: 0,
     streak: 0,
     createdAt: new Date().toISOString(),
@@ -153,6 +157,22 @@ export async function getBookmarks(uid: string): Promise<Bookmark[]> {
 export async function isBookmarked(uid: string, verseKey: string): Promise<boolean> {
   const snap = await getDoc(doc(db, 'users', uid, 'bookmarks', bmDocId(verseKey)));
   return snap.exists();
+}
+
+/**
+ * Erase everything Firestore holds for a user: every bookmark, then the
+ * profile document itself.
+ *
+ * Subcollections do not go with their parent — deleting the user document
+ * would orphan the bookmarks underneath it, leaving data behind after an
+ * account deletion. They are removed first, and the profile last, so a failure
+ * part-way through leaves an account that can be signed into and retried
+ * rather than a signed-out one with data stranded.
+ */
+export async function deleteAllUserData(uid: string): Promise<void> {
+  const bookmarks = await getDocs(collection(db, 'users', uid, 'bookmarks'));
+  await Promise.all(bookmarks.docs.map((d) => deleteDoc(d.ref)));
+  await deleteDoc(doc(db, 'users', uid));
 }
 
 export async function updateUserPreferences(

@@ -1,20 +1,26 @@
 import {
   Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, Crown, Flame, Globe,
-  LogOut, Medal, Moon, Shield, Star, Sun, TrendingUp, Trophy, Vibrate, Zap,
+  LogOut, Medal, Moon, Shield, ShieldCheck, Star, Sun, Trash2, TrendingUp, Trophy,
+  Vibrate, Zap,
 } from 'lucide-react-native';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, FlatList, Image, ImageBackground, Modal, Pressable, ScrollView,
-  StyleSheet, Switch, Text, View,
+  ActivityIndicator, FlatList, Image, ImageBackground, Linking, Modal, Pressable,
+  ScrollView, StyleSheet, Switch, Text, TextInput, View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { GoogleSignin } from '@react-native-google-signin/google-signin';
-import { signOut } from 'firebase/auth';
+import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
+import {
+  deleteUser, EmailAuthProvider, GoogleAuthProvider,
+  reauthenticateWithCredential, signOut,
+} from 'firebase/auth';
+import PrivacyPolicyModal from '../components/PrivacyPolicyModal';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { auth } from '../lib/firebase';
-import { getBookmarks, getUserProfile, updateUserPlan } from '../lib/firestore';
+import { DELETE_ACCOUNT_URL } from '../lib/legal';
+import { deleteAllUserData, getBookmarks, getUserProfile, updateUserPlan } from '../lib/firestore';
 import { getSurahList } from '../services/quran-api';
 import { TRANSLATION_OPTIONS } from '../lib/translations';
 import { triggerHaptic } from '../lib/haptics';
@@ -37,6 +43,14 @@ function getLevel(xp: number) {
   return { level: 6, title: 'Hafidh', next: Infinity };
 }
 
+/**
+ * The 3D lower edge of DEPTH.button, in the destructive hue.
+ *
+ * DEPTH.button hardcodes the purple #5B21B6, which under a red face reads as a
+ * mistake rather than as depth. Same shape, same language, red-800 edge.
+ */
+const DANGER_DEPTH = { borderBottomWidth: 4, borderBottomColor: '#991B1B' };
+
 const BADGES = [
   { id: 'first', label: 'First Session', icon: Star, color: '#7C3AED', xpRequired: 10 },
   { id: 'streak_3', label: '3-Day Streak', icon: TrendingUp, color: '#FF6B35', streakRequired: 3 },
@@ -50,6 +64,7 @@ export default function ProfileScreen() {
   const { uid, user } = useAuth();
   const { isDark, colors, toggleTheme, translationId, setTranslationId, hapticsEnabled, toggleHaptics } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
+  const insets = useSafeAreaInsets();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [bookmarks, setBookmarks] = useState<BookmarkType[]>([]);
@@ -58,6 +73,16 @@ export default function ProfileScreen() {
   const [showSignOutModal, setShowSignOutModal] = useState(false);
   const [showTranslationPicker, setShowTranslationPicker] = useState(false);
   const [surahList, setSurahList] = useState<any[]>([]);
+  const [showPolicy, setShowPolicy] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
+  // Which credential a re-authentication would need. Firebase refuses to
+  // delete an account on a session older than a few minutes, and the two
+  // providers prove identity in completely different ways.
+  const signedInWithPassword = user?.providerData?.some((p) => p.providerId === 'password') ?? false;
 
   const currentTranslation = TRANSLATION_OPTIONS.find((t) => t.id === translationId) ?? TRANSLATION_OPTIONS[0];
 
@@ -76,6 +101,81 @@ export default function ProfileScreen() {
     setShowSignOutModal(false);
     await GoogleSignin.signOut().catch(() => {});
     signOut(auth);
+  };
+
+  const closeDeleteModal = () => {
+    if (deleting) return;
+    setShowDeleteModal(false);
+    setDeletePassword('');
+    setDeleteError('');
+  };
+
+  /**
+   * Prove the session is fresh enough for Firebase to allow a deletion.
+   * Password accounts re-enter their password; Google accounts go back through
+   * the Google sheet, which is a tap for a signed-in user.
+   */
+  const reauthenticate = async () => {
+    const current = auth.currentUser;
+    if (!current) throw new Error('no-user');
+
+    if (signedInWithPassword) {
+      if (!deletePassword) throw new Error('need-password');
+      const credential = EmailAuthProvider.credential(current.email ?? '', deletePassword);
+      await reauthenticateWithCredential(current, credential);
+      return;
+    }
+
+    await GoogleSignin.hasPlayServices();
+    const info = await GoogleSignin.signIn();
+    const idToken = info.data?.idToken;
+    if (!idToken) throw new Error('no-token');
+    await reauthenticateWithCredential(current, GoogleAuthProvider.credential(idToken));
+  };
+
+  /**
+   * Wipe the account for real.
+   *
+   * Re-authenticate first, always. Firestore's rules only let a user delete
+   * their own documents while signed in, so the data has to go before the auth
+   * user — and if the credential were only proven afterwards, a cancelled
+   * prompt would leave an account whose data is already gone. Proving identity
+   * up front makes the sequence all-or-nothing.
+   */
+  const confirmDelete = async () => {
+    if (!uid || deleting) return;
+    setDeleteError('');
+    if (signedInWithPassword && !deletePassword) {
+      setDeleteError('Enter your password to confirm.');
+      return;
+    }
+
+    setDeleting(true);
+    triggerHaptic(hapticsEnabled, 'heavy');
+    try {
+      await reauthenticate();
+      await deleteAllUserData(uid);
+      await deleteUser(auth.currentUser!);
+      // Nothing to navigate: the auth listener drops the app back to sign-in.
+      await GoogleSignin.signOut().catch(() => {});
+    } catch (e: any) {
+      const msg: Record<string, string> = {
+        'auth/wrong-password': 'That password is not correct.',
+        'auth/invalid-credential': 'That password is not correct.',
+        'auth/too-many-requests': 'Too many attempts. Try again in a few minutes.',
+        'auth/network-request-failed': 'No connection. Try again once you are online.',
+        [statusCodes.SIGN_IN_CANCELLED]: 'Cancelled — nothing was deleted.',
+      };
+      setDeleteError(
+        msg[e?.code]
+        ?? (e?.message === 'need-password'
+          ? 'Enter your password to confirm.'
+          : 'Could not delete the account. Please try again.'),
+      );
+      setDeleting(false);
+      return;
+    }
+    setDeleting(false);
   };
 
   const handlePlanSwitch = async (newTime: TimePerDay) => {
@@ -235,6 +335,15 @@ export default function ProfileScreen() {
                   </View>
                 </Pressable>
               </View>
+              <View style={styles.settingCard}>
+                <Pressable style={styles.settingRow} onPress={() => setShowPolicy(true)}>
+                  <View style={styles.settingLeft}>
+                    <ShieldCheck size={18} color={colors.primary} />
+                    <Text style={styles.settingLabel}>Privacy Policy</Text>
+                  </View>
+                  <ChevronRight size={16} color={colors.textMuted} />
+                </Pressable>
+              </View>
             </View>
 
             {/* Badges */}
@@ -301,11 +410,18 @@ export default function ProfileScreen() {
               })()}
             </View>
 
-            {/* Sign out */}
-            <View style={{ paddingHorizontal: 16, marginBottom: 32 }}>
+            {/* Account */}
+            <View style={{ paddingHorizontal: 16, marginBottom: 32, gap: 10 }}>
               <Pressable onPress={() => setShowSignOutModal(true)} style={({ pressed }) => [styles.signOutBtn, pressed && DEPTH.buttonPressed]}>
                 <LogOut size={18} color={colors.primary} />
                 <Text style={styles.signOutText}>Sign Out</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setShowDeleteModal(true)}
+                style={({ pressed }) => [styles.deleteBtn, pressed && DEPTH.buttonPressed]}
+              >
+                <Trash2 size={17} color={colors.error} />
+                <Text style={styles.deleteText}>Delete Account</Text>
               </Pressable>
             </View>
           </>
@@ -314,7 +430,8 @@ export default function ProfileScreen() {
         {/* Translation picker */}
         <Modal visible={showTranslationPicker} transparent animationType="slide" onRequestClose={() => setShowTranslationPicker(false)}>
           <Pressable style={styles.translationModalOverlay} onPress={() => setShowTranslationPicker(false)}>
-            <View style={styles.modalSheet}>
+            {/* Inset keeps the last row clear of the gesture bar / nav buttons. */}
+            <View style={[styles.modalSheet, { paddingBottom: Math.max(24, insets.bottom + 12) }]}>
               <Text style={styles.modalSheetTitle}>Translation Language</Text>
               <FlatList
                 data={TRANSLATION_OPTIONS}
@@ -349,7 +466,70 @@ export default function ProfileScreen() {
             </Pressable>
           </Pressable>
         </Modal>
+
+        {/* Delete account — permanent, so it says exactly what goes and asks
+            for the credential Firebase will demand anyway. */}
+        <Modal visible={showDeleteModal} transparent animationType="fade" onRequestClose={closeDeleteModal}>
+          <Pressable style={styles.modalOverlay} onPress={closeDeleteModal}>
+            <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
+              <View style={[styles.modalIconWrap, styles.modalIconWrapDanger]}>
+                <Trash2 size={26} color={colors.error} />
+              </View>
+              <Text style={styles.modalTitle}>Delete Account?</Text>
+              <Text style={styles.modalBody}>
+                Your account, reading progress, streak, XP, and bookmarks are permanently
+                deleted. This cannot be undone.
+              </Text>
+
+              {signedInWithPassword ? (
+                <TextInput
+                  style={styles.deleteInput}
+                  placeholder="Confirm your password"
+                  placeholderTextColor={colors.textMuted}
+                  value={deletePassword}
+                  onChangeText={(t) => { setDeletePassword(t); setDeleteError(''); }}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  editable={!deleting}
+                />
+              ) : (
+                <Text style={styles.deleteHint}>
+                  You may be asked to confirm with Google first.
+                </Text>
+              )}
+
+              {!!deleteError && <Text style={styles.deleteError}>{deleteError}</Text>}
+
+              <Pressable
+                onPress={confirmDelete}
+                disabled={deleting}
+                style={({ pressed }) => [
+                  styles.deleteConfirmBtn,
+                  deleting && { opacity: 0.6 },
+                  pressed && DEPTH.buttonPressed,
+                ]}
+              >
+                {deleting
+                  ? <ActivityIndicator color={colors.white} />
+                  : <Text style={styles.deleteConfirmText}>Delete my account</Text>}
+              </Pressable>
+              <Pressable
+                onPress={closeDeleteModal}
+                disabled={deleting}
+                style={({ pressed }) => [styles.modalCancelBtn, pressed && DEPTH.buttonPressed]}
+              >
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </Pressable>
+
+              <Pressable onPress={() => Linking.openURL(DELETE_ACCOUNT_URL).catch(() => {})} hitSlop={8}>
+                <Text style={styles.deleteWebLink}>Request deletion on the web instead</Text>
+              </Pressable>
+            </Pressable>
+          </Pressable>
+        </Modal>
       </ScrollView>
+
+      {showPolicy && <PrivacyPolicyModal onClose={() => setShowPolicy(false)} />}
     </SafeAreaView>
   );
 }
@@ -470,6 +650,31 @@ function makeStyles(colors: AppColors) {
     },
     signOutText: { color: colors.primary, fontSize: 16, fontWeight: '700' },
 
+    // Same chunky shape as Sign Out — DEPTH.button's lower edge is hardcoded
+    // purple, so the destructive pair gets its own red edge rather than a
+    // purple one under a red face.
+    deleteBtn: {
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+      borderRadius: RADIUS.xl, paddingVertical: 16,
+      borderWidth: 1.5, borderColor: `${colors.error}66`,
+      backgroundColor: `${colors.error}12`, ...DANGER_DEPTH,
+    },
+    deleteText: { color: colors.error, fontSize: 16, fontWeight: '700' },
+    modalIconWrapDanger: { backgroundColor: `${colors.error}18`, borderColor: `${colors.error}44` },
+    deleteInput: {
+      width: '100%', borderRadius: RADIUS.lg, borderWidth: 1.5, borderColor: colors.cardBorder,
+      backgroundColor: colors.surface, color: colors.text,
+      paddingHorizontal: 14, paddingVertical: 13, fontSize: 15, marginBottom: 12,
+    },
+    deleteHint: { color: colors.textMuted, fontSize: 12.5, textAlign: 'center', marginBottom: 16, lineHeight: 18 },
+    deleteError: { color: colors.error, fontSize: 13, fontWeight: '600', textAlign: 'center', marginBottom: 12 },
+    deleteConfirmBtn: {
+      width: '100%', backgroundColor: colors.error, borderRadius: RADIUS.xl,
+      paddingVertical: 15, alignItems: 'center', marginBottom: 10, ...DANGER_DEPTH,
+    },
+    deleteConfirmText: { color: colors.white, fontSize: 16, fontWeight: '700' },
+    deleteWebLink: { color: colors.primary, fontSize: 13, fontWeight: '700', marginTop: 16 },
+
     modalOverlay: { flex: 1, backgroundColor: 'rgba(30,27,75,0.45)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24 },
     modalCard: { width: '100%', backgroundColor: colors.card, borderRadius: RADIUS.xxl, padding: 28, alignItems: 'center', borderWidth: 1.5, borderColor: colors.cardBorder, ...DEPTH.card },
     modalIconWrap: { width: 60, height: 60, borderRadius: RADIUS.full, backgroundColor: colors.primaryBg, alignItems: 'center', justifyContent: 'center', marginBottom: 16, borderWidth: 1.5, borderColor: colors.cardBorder },
@@ -481,7 +686,8 @@ function makeStyles(colors: AppColors) {
     modalCancelText: { color: colors.primary, fontSize: 16, fontWeight: '700' },
 
     translationModalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-    modalSheet: { backgroundColor: colors.card, borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl, paddingTop: 20, paddingBottom: 40, maxHeight: '70%' },
+    // paddingBottom is applied at the call site, from the safe-area inset.
+    modalSheet: { backgroundColor: colors.card, borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl, paddingTop: 20, maxHeight: '70%' },
     modalSheetTitle: { fontSize: 17, fontWeight: '700', color: colors.text, textAlign: 'center', marginBottom: 12, paddingHorizontal: 20 },
     translationOption: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 0.5, borderBottomColor: colors.cardBorder },
     translationOptionActive: { backgroundColor: colors.primaryBg },

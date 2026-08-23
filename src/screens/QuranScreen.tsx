@@ -1,4 +1,3 @@
-import { Audio } from 'expo-av';
 import { BookOpen, Bookmark, BookmarkCheck, ChevronRight, Pause, Play, Search } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -9,13 +8,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { getBookmarks, toggleBookmark } from '../lib/firestore';
+import { AyahQueuePlayer, formatRate, nextRate } from '../lib/quran-audio';
 import { getSurah, getSurahList, SurahAyah, SurahMeta } from '../services/quran-api';
 import { RADIUS, SHADOW, type AppColors } from '../theme';
 import BookmarkCollectionModal from '../components/BookmarkCollectionModal';
 
 export default function QuranScreen() {
   const { uid } = useAuth();
-  const { colors, translationId } = useTheme();
+  const { colors, translationId, reciteRate, setReciteRate } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [chapters, setChapters] = useState<SurahMeta[]>([]);
   const [query, setQuery] = useState('');
@@ -32,10 +32,30 @@ export default function QuranScreen() {
   const [bmModalVerse, setBmModalVerse] = useState<{
     verseKey: string; surahName: string; arabic: string; translation: string;
   } | null>(null);
-  const soundRef = useRef<Audio.Sound | null>(null);
   const ayahsRef = useRef<SurahAyah[]>([]);
 
+  // Created once and kept for the life of the screen so the one-ayah lookahead
+  // is not thrown away on every re-render.
+  const playerRef = useRef<AyahQueuePlayer | null>(null);
+  if (playerRef.current === null) {
+    playerRef.current = new AyahQueuePlayer({
+      // Highlights the row straight away; the spinner is cleared separately,
+      // once the sound is actually rolling.
+      onTrack: (_i, track) => setPlayingKey(track.key),
+      onPlayingChange: setIsPlaying,
+      onQueueEnd: () => { setPlayingKey(null); setLoadingKey(null); },
+      onError: () => { setPlayingKey(null); setLoadingKey(null); },
+    });
+  }
+  const player = playerRef.current;
+
   useEffect(() => { ayahsRef.current = ayahs; }, [ayahs]);
+
+  useEffect(() => {
+    player.setTracks(ayahs.map((a) => ({ key: a.verseKey, url: a.audioUrl })));
+  }, [ayahs, player]);
+
+  useEffect(() => { player.setRate(reciteRate); }, [player, reciteRate]);
 
   const loadChapters = () => {
     setLoading(true);
@@ -48,7 +68,7 @@ export default function QuranScreen() {
 
   useEffect(() => { loadChapters(); }, []);
 
-  useEffect(() => () => { soundRef.current?.unloadAsync().catch(() => {}); }, []);
+  useEffect(() => () => { player.release(); }, [player]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -63,64 +83,23 @@ export default function QuranScreen() {
   }, [query, chapters]);
 
   const stopAudio = async () => {
-    if (soundRef.current) {
-      await soundRef.current.stopAsync().catch(() => {});
-      await soundRef.current.unloadAsync().catch(() => {});
-      soundRef.current = null;
-    }
+    await player.stop();
     setPlayingKey(null);
-    setIsPlaying(false);
     setLoadingKey(null);
   };
 
   const playVerseByKey = async (verseKey: string) => {
-    const all = ayahsRef.current;
-    const target = all.find((v) => v.verseKey === verseKey);
-    if (!target) return;
-    if (soundRef.current) {
-      await soundRef.current.stopAsync().catch(() => {});
-      await soundRef.current.unloadAsync().catch(() => {});
-      soundRef.current = null;
-    }
-    setPlayingKey(verseKey);
-    setIsPlaying(true);
+    const index = ayahsRef.current.findIndex((v) => v.verseKey === verseKey);
+    if (index < 0) return;
     setLoadingKey(verseKey);
-    try {
-      await Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
-      const { sound } = await Audio.Sound.createAsync({ uri: target.audioUrl }, { shouldPlay: true });
-      soundRef.current = sound;
-      setLoadingKey(null);
-      sound.setOnPlaybackStatusUpdate((st) => {
-        if (!st.isLoaded) return;
-        if (st.didJustFinish) {
-          sound.unloadAsync();
-          soundRef.current = null;
-          const list = ayahsRef.current;
-          const idx = list.findIndex((v) => v.verseKey === verseKey);
-          if (idx >= 0 && idx < list.length - 1) {
-            playVerseByKey(list[idx + 1].verseKey);
-          } else {
-            setPlayingKey(null);
-            setIsPlaying(false);
-          }
-        }
-      });
-    } catch {
-      setPlayingKey(null);
-      setIsPlaying(false);
-      setLoadingKey(null);
-    }
+    await player.playAt(index);
+    // Guarded: a second tap while this one was loading owns the spinner now.
+    setLoadingKey((k) => (k === verseKey ? null : k));
   };
 
   const handleVersePlay = async (verseKey: string) => {
     if (playingKey === verseKey) {
-      if (isPlaying) {
-        await soundRef.current?.pauseAsync().catch(() => {});
-        setIsPlaying(false);
-      } else {
-        await soundRef.current?.playAsync().catch(() => {});
-        setIsPlaying(true);
-      }
+      await (isPlaying ? player.pause() : player.resume());
       return;
     }
     await playVerseByKey(verseKey);
@@ -128,18 +107,14 @@ export default function QuranScreen() {
 
   const handleGlobalPlayPause = async () => {
     if (!ayahs.length || loadingAyahs) return;
-    if (playingKey && soundRef.current) {
-      if (isPlaying) {
-        await soundRef.current.pauseAsync().catch(() => {});
-        setIsPlaying(false);
-      } else {
-        await soundRef.current.playAsync().catch(() => {});
-        setIsPlaying(true);
-      }
+    if (playingKey) {
+      await (isPlaying ? player.pause() : player.resume());
       return;
     }
     await playVerseByKey(ayahs[0].verseKey);
   };
+
+  const cycleRate = () => setReciteRate(nextRate(reciteRate));
 
   const openChapter = async (chapter: SurahMeta) => {
     await stopAudio();
@@ -172,9 +147,18 @@ export default function QuranScreen() {
             <ChevronRight size={20} color={colors.primary} style={{ transform: [{ rotate: '180deg' }] }} />
           </Pressable>
           <View style={styles.surahHeaderText}>
-            <Text style={styles.surahHeaderName}>{selectedChapter.englishName}</Text>
-            <Text style={styles.surahHeaderAr}>{selectedChapter.name}</Text>
+            <Text style={styles.surahHeaderName} numberOfLines={1}>{selectedChapter.englishName}</Text>
+            <Text style={styles.surahHeaderAr} numberOfLines={1}>{selectedChapter.name}</Text>
           </View>
+          <Pressable
+            onPress={cycleRate}
+            style={[styles.rateBtn, reciteRate !== 1 && styles.rateBtnOn]}
+            accessibilityLabel={`Recitation speed ${formatRate(reciteRate)}. Tap to change.`}
+          >
+            <Text style={[styles.rateText, reciteRate !== 1 && styles.rateTextOn]}>
+              {formatRate(reciteRate)}
+            </Text>
+          </Pressable>
           <Pressable
             onPress={handleGlobalPlayPause}
             disabled={loadingAyahs}
@@ -419,13 +403,25 @@ function makeStyles(colors: AppColors) {
     surahCount: { color: colors.textMuted, fontSize: 11 },
 
     surahHeader: {
-      flexDirection: 'row', alignItems: 'center', gap: 12,
+      // gap tightened from 12: the speed pill is a third control in a row that
+      // already had to fit a surah name.
+      flexDirection: 'row', alignItems: 'center', gap: 8,
       paddingHorizontal: 16, paddingVertical: 12,
       backgroundColor: colors.card,
       borderBottomWidth: 1, borderBottomColor: colors.cardBorder,
     },
     backBtn: { padding: 4 },
-    surahHeaderText: { flex: 1 },
+    surahHeaderText: { flex: 1, minWidth: 0 },
+
+    rateBtn: {
+      minWidth: 46, height: 32, paddingHorizontal: 9, borderRadius: RADIUS.full,
+      backgroundColor: colors.primaryBg,
+      borderWidth: 1.5, borderColor: colors.cardBorder,
+      alignItems: 'center', justifyContent: 'center',
+    },
+    rateBtnOn: { borderColor: colors.primary },
+    rateText: { color: colors.textSub, fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
+    rateTextOn: { color: colors.primary },
     surahHeaderName: { color: colors.text, fontSize: 18, fontWeight: '800' },
     surahHeaderAr: { color: colors.primary, fontSize: 14 },
 

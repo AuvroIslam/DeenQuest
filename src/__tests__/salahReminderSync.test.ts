@@ -23,6 +23,7 @@ import { NativeModules } from 'react-native';
 import { syncSalahReminders } from '../lib/salah-reminders';
 import {
   calendarKey,
+  getPrayerSettings,
   setPrayerCalendar,
   setPrayerLocation,
   setPrayerSettings,
@@ -146,5 +147,36 @@ describe('calendarKey', () => {
   it('is stable under GPS jitter below ~1km', () => {
     const base = calendarKey(LOC, SETTINGS);
     expect(calendarKey({ ...LOC, latitude: LOC.latitude + 0.0004 }, SETTINGS)).toBe(base);
+  });
+});
+
+describe('stored alarms', () => {
+  const SETTINGS_KEY = '@deenquest/prayer_settings';
+
+  const writeRaw = (alarms: unknown) =>
+    AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...SETTINGS, alarms }));
+
+  it('carries an old bare-number alarm over as start-anchored', async () => {
+    // The build before placements stored "minutes after the prayer's start".
+    await writeRaw({ Asr: 40 });
+    const { alarms } = await getPrayerSettings();
+    expect(alarms.Asr).toEqual({ anchor: 'start', minutes: 40 });
+  });
+
+  it('keeps an alarm already in the current shape', async () => {
+    await writeRaw({ Isha: { anchor: 'last', minutes: 15 } });
+    const { alarms } = await getPrayerSettings();
+    expect(alarms.Isha).toEqual({ anchor: 'last', minutes: 15 });
+  });
+
+  it('drops entries it cannot make sense of rather than arming at NaN', async () => {
+    await writeRaw({
+      Fajr: { anchor: 'sideways', minutes: 15 },
+      Dhuhr: { anchor: 'end' },
+      Asr: 'soon',
+      Maghrib: null,
+      NotAPrayer: { anchor: 'start', minutes: 15 },
+    });
+    expect((await getPrayerSettings()).alarms).toEqual({});
   });
 });

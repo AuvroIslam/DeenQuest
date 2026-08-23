@@ -37,7 +37,8 @@
       "versionCode": 1,
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE"
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ]
     },
     "plugins": [
@@ -117,7 +118,8 @@
       ],
       "@react-native-google-signin/google-signin",
       "expo-dev-client",
-      "./plugins/withSalahAlarm"
+      "./plugins/withSalahAlarm",
+      "./plugins/withUploadSigning"
     ],
     "extra": {
       "eas": {

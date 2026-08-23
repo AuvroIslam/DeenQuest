@@ -3,7 +3,9 @@
 // headless task handler, so everything reads the same source of truth.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DEFAULT_MADHAB, DEFAULT_METHOD, PrayerName, RawTimings } from '../services/prayer-api';
+import {
+  DEFAULT_MADHAB, DEFAULT_METHOD, PRAYER_ORDER, PrayerName, RawTimings,
+} from '../services/prayer-api';
 
 const LOC_KEY = '@deenquest/prayer_location';
 const SETTINGS_KEY = '@deenquest/prayer_settings';
@@ -16,6 +18,22 @@ export interface PrayerLocation {
   label: string;
 }
 
+/**
+ * Which edge of the prayer window an alarm counts from.
+ *
+ * `end` is the *usable* end, which is not always the next prayer: for Asr it
+ * stops where the discouraged sunset period begins, and for Isha it is Islamic
+ * midnight. `last` is Isha's true final boundary (Fajr) — the last-chance
+ * option. resolveAlarmTime() in lib/salah-reminders is the one implementation.
+ */
+export type AlarmAnchor = 'start' | 'end' | 'last';
+
+export interface PrayerAlarm {
+  anchor: AlarmAnchor;
+  /** Minutes after the start, or before the end. Always positive. */
+  minutes: number;
+}
+
 export interface PrayerSettings {
   method: number;
   madhab: number;
@@ -23,13 +41,14 @@ export interface PrayerSettings {
   notificationsEnabled: boolean;
   mutedPrayers: PrayerName[];
   /**
-   * Alarms the user set themselves, as minutes after that prayer's start.
+   * Alarms the user set themselves, as an anchor plus an offset.
    *
-   * Stored as an offset rather than a clock time so the alarm follows the
-   * prayer through the year instead of drifting out of its window — prayer
-   * times move about a minute a day. A missing entry means no alarm.
+   * Stored relative to the window rather than as a clock time so the alarm
+   * follows the prayer through the year instead of drifting out of its window —
+   * prayer times move about a minute a day, and the window's length breathes
+   * with the season. A missing entry means no alarm.
    */
-  alarms: Partial<Record<PrayerName, number>>;
+  alarms: Partial<Record<PrayerName, PrayerAlarm>>;
 }
 
 export const DEFAULT_SETTINGS: PrayerSettings = {
@@ -53,11 +72,43 @@ export async function setPrayerLocation(loc: PrayerLocation): Promise<void> {
   await AsyncStorage.setItem(LOC_KEY, JSON.stringify(loc)).catch(() => {});
 }
 
+/**
+ * Read alarms back in the current shape.
+ *
+ * An earlier build stored a bare number — minutes after the prayer's start —
+ * so those profiles are carried over as start-anchored alarms rather than
+ * silently losing the alarm. Anything unrecognisable is dropped: a malformed
+ * entry would otherwise arm at NaN.
+ */
+function normalizeAlarms(raw: unknown): Partial<Record<PrayerName, PrayerAlarm>> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Partial<Record<PrayerName, PrayerAlarm>> = {};
+
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    const name = PRAYER_ORDER.find((p) => p === key);
+    if (!name) continue;
+
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      out[name] = { anchor: 'start', minutes: Math.max(0, Math.round(value)) };
+      continue;
+    }
+    if (value && typeof value === 'object') {
+      const { anchor, minutes } = value as Partial<PrayerAlarm>;
+      const known = anchor === 'start' || anchor === 'end' || anchor === 'last';
+      if (known && typeof minutes === 'number' && Number.isFinite(minutes)) {
+        out[name] = { anchor, minutes: Math.max(0, Math.round(minutes)) };
+      }
+    }
+  }
+  return out;
+}
+
 export async function getPrayerSettings(): Promise<PrayerSettings> {
   try {
     const raw = await AsyncStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<PrayerSettings>) };
+    const parsed = JSON.parse(raw) as Partial<PrayerSettings>;
+    return { ...DEFAULT_SETTINGS, ...parsed, alarms: normalizeAlarms(parsed.alarms) };
   } catch {
     return DEFAULT_SETTINGS;
   }

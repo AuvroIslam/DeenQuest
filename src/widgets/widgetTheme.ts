@@ -35,13 +35,16 @@ export const DARK_WIDGET: WidgetPalette = {
 };
 
 export const LIGHT_WIDGET: WidgetPalette = {
-  bg: 'rgba(255, 255, 255, 0.30)',
+  bg: 'rgba(255, 255, 255, 0.44)',
   glass: {
-    // Kept deliberately sheer — the frost texture supplies the surface, so a
-    // heavy fill just reads as milky plastic.
-    from: 'rgba(255, 255, 255, 0.42)',
-    to: 'rgba(255, 255, 255, 0.18)',
-    border: 'rgba(255, 255, 255, 0.85)',
+    // The fill, not the frost, is what makes the text readable over a busy
+    // wallpaper. The texture was carrying that job before and lost — it went
+    // milky without ever getting opaque enough to sit type on. So the frost is
+    // thinned (see scripts/build-widget-assets.mjs) and the fill picks up the
+    // slack: denser here, still translucent enough to read as glass.
+    from: 'rgba(255, 255, 255, 0.60)',
+    to: 'rgba(255, 255, 255, 0.38)',
+    border: 'rgba(255, 255, 255, 0.88)',
   },
   next: '#7C3AED',
   active: 'rgba(124, 58, 237, 0.16)',

@@ -7,13 +7,14 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
-import { Eye, EyeOff, Lock, Mail, User } from 'lucide-react-native';
+import { Check, Eye, EyeOff, Lock, Mail, User } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator, Image, ImageBackground, KeyboardAvoidingView,
   Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import PrivacyPolicyModal from '../components/PrivacyPolicyModal';
 import { auth, db } from '../lib/firebase';
 import { newUserDoc } from '../lib/firestore';
 import { useTheme } from '../context/ThemeContext';
@@ -30,9 +31,17 @@ export default function AuthScreen() {
   const [error, setError] = useState('');
   const [submitPressed, setSubmitPressed] = useState(false);
   const [googlePressed, setGooglePressed] = useState(false);
+  // Consent is only meaningful where an account is created, so the tick is
+  // asked for on sign-up and on Google (which signs up and signs in through
+  // the same button).
+  const [accepted, setAccepted] = useState(false);
+  const [showPolicy, setShowPolicy] = useState(false);
+
+  const needsConsent = mode === 'signup' && !accepted;
 
   const handleSubmit = async () => {
     setError('');
+    if (needsConsent) { setError('Please accept the Privacy Policy to continue.'); return; }
     if (!email.trim() || !password.trim()) { setError('Please fill in all fields.'); return; }
     if (mode === 'signup' && !name.trim()) { setError('Please enter your name.'); return; }
     if (password.length < 6) { setError('Password must be at least 6 characters.'); return; }
@@ -63,6 +72,7 @@ export default function AuthScreen() {
 
   const handleGoogleSignIn = async () => {
     setError('');
+    if (needsConsent) { setError('Please accept the Privacy Policy to continue.'); return; }
     setLoading(true);
     try {
       await GoogleSignin.hasPlayServices();
@@ -103,6 +113,7 @@ export default function AuthScreen() {
     setMode((m) => (m === 'signin' ? 'signup' : 'signin'));
     setError('');
     setName(''); setEmail(''); setPassword('');
+    setAccepted(false);
   };
 
   const styles = useMemo(() => StyleSheet.create({
@@ -144,6 +155,19 @@ export default function AuthScreen() {
       textAlign: 'center',
       fontWeight: '500',
     },
+
+    consentRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 2 },
+    checkbox: {
+      width: 22, height: 22, borderRadius: RADIUS.sm,
+      borderWidth: 1.5, borderColor: colors.cardBorder,
+      alignItems: 'center', justifyContent: 'center',
+    },
+    checkboxOn: { borderColor: colors.primary, backgroundColor: colors.primary },
+    consentText: { flex: 1, color: colors.textSub, fontSize: 13, lineHeight: 18 },
+    consentNotice: {
+      color: colors.textMuted, fontSize: 12, lineHeight: 17, textAlign: 'center',
+    },
+    consentLink: { color: colors.primary, fontWeight: '700' },
 
     submitBtn: {
       backgroundColor: colors.primary,
@@ -257,6 +281,42 @@ export default function AuthScreen() {
                 </Pressable>
               </View>
 
+              {/* Explicit consent on sign-up; a plain notice when signing back
+                  in, where no new account and no new consent is created. */}
+              {mode === 'signup' ? (
+                <Pressable
+                  style={styles.consentRow}
+                  onPress={() => { setAccepted((v) => !v); setError(''); }}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: accepted }}
+                >
+                  <View style={[styles.checkbox, accepted && styles.checkboxOn]}>
+                    {accepted && <Check size={13} color="#fff" strokeWidth={3.5} />}
+                  </View>
+                  <Text style={styles.consentText}>
+                    I agree to the{' '}
+                    <Text
+                      style={styles.consentLink}
+                      onPress={() => setShowPolicy(true)}
+                      suppressHighlighting
+                    >
+                      Privacy Policy
+                    </Text>
+                  </Text>
+                </Pressable>
+              ) : (
+                <Text style={styles.consentNotice}>
+                  By continuing you agree to the{' '}
+                  <Text
+                    style={styles.consentLink}
+                    onPress={() => setShowPolicy(true)}
+                    suppressHighlighting
+                  >
+                    Privacy Policy
+                  </Text>
+                </Text>
+              )}
+
               {error !== '' && <Text style={styles.error}>{error}</Text>}
 
               <Pressable
@@ -308,6 +368,8 @@ export default function AuthScreen() {
           </ScrollView>
         </KeyboardAvoidingView>
       </ImageBackground>
+
+      {showPolicy && <PrivacyPolicyModal onClose={() => setShowPolicy(false)} />}
     </SafeAreaView>
   );
 }

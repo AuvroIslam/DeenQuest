@@ -4,6 +4,7 @@ import {
   Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { Check, ChevronDown, Folder, FolderPlus, X } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
 import { triggerHaptic } from '../lib/haptics';
 import { toggleBookmark, getBookmarks } from '../lib/firestore';
@@ -27,6 +28,8 @@ export default function BookmarkCollectionModal({
   uid, verseKey, surahName, arabic, translation, onClose, onSaved,
 }: Props) {
   const { colors, hapticsEnabled } = useTheme();
+  // Clears the gesture bar / three-button nav under the sheet's foot.
+  const insets = useSafeAreaInsets();
   const [collectionNames, setCollectionNames] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState(DEFAULT_ID);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -88,8 +91,8 @@ export default function BookmarkCollectionModal({
       backgroundColor: colors.card,
       borderTopLeftRadius: RADIUS.xl,
       borderTopRightRadius: RADIUS.xl,
+      // paddingBottom is applied at the call site, from the safe-area inset.
       padding: 24,
-      paddingBottom: 40,
       ...SHADOW.strong,
     },
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 },
@@ -140,7 +143,10 @@ export default function BookmarkCollectionModal({
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <Pressable style={styles.overlay} onPress={onClose}>
-          <Pressable onPress={() => {}} style={styles.sheet}>
+          <Pressable
+            onPress={() => {}}
+            style={[styles.sheet, { paddingBottom: Math.max(24, insets.bottom + 12) }]}
+          >
 
             <View style={styles.header}>
               <Text style={styles.title}>Save Bookmark</Text>

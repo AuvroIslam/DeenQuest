@@ -1,71 +1,87 @@
 import Slider from '@react-native-community/slider';
-import { AlarmClock, BellOff, X } from 'lucide-react-native';
-import React, { useMemo, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AlarmClock, BellOff, TriangleAlert, X } from 'lucide-react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AppState, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
 import { triggerHaptic } from '../lib/haptics';
-import type { PrayerName } from '../services/prayer-api';
+import type { PrayerAlarm } from '../lib/prayer-storage';
+import {
+  alarmEndFor, alarmOptionsFor, canScheduleExactAlarms,
+  openExactAlarmSettings, resolveAlarmTime, sameAlarm,
+} from '../lib/salah-reminders';
+import type { PrayerWindow } from '../services/prayer-api';
 import { DEPTH, RADIUS, SHADOW, type AppColors } from '../theme';
 
-/** Alarms are picked in 5-minute steps — nobody needs one at 4:13. */
-const SNAP_MIN = 5;
-const SNAP_MS = SNAP_MIN * 60_000;
-
-function to12h(d: Date): string {
-  let h = d.getHours();
-  const m = d.getMinutes();
+function to12h(d: Date | number): string {
+  const date = d instanceof Date ? d : new Date(d);
+  let h = date.getHours();
+  const m = date.getMinutes();
   const p = h >= 12 ? 'PM' : 'AM';
   h = h % 12 === 0 ? 12 : h % 12;
   return `${h}:${String(m).padStart(2, '0')} ${p}`;
 }
 
-function formatOffset(mins: number): string {
-  if (mins <= 0) return 'right as it starts';
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  const span = h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${m} min`;
-  return `${span} into the window`;
-}
-
 interface Props {
-  name: PrayerName;
-  start: Date;
-  end: Date;
-  /** Existing alarm as minutes after this prayer's start, if any. */
-  current: number | undefined;
+  prayer: PrayerWindow;
+  /** The alarm already set for this prayer, if any. */
+  current: PrayerAlarm | undefined;
   onClose: () => void;
-  onChoose: (offsetMinutes: number | null) => void;
+  onChoose: (alarm: PrayerAlarm | null) => void;
 }
 
-export default function PrayerAlarmSheet({ name, start, end, current, onClose, onChoose }: Props) {
-  const { colors, hapticsEnabled } = useTheme();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+export default function PrayerAlarmSheet({ prayer, current, onClose, onChoose }: Props) {
+  const { colors, hapticsEnabled, isDark } = useTheme();
+  const styles = useMemo(() => makeStyles(colors, isDark), [colors, isDark]);
+  // A sheet sits against the bottom edge, which is exactly where the gesture
+  // bar or the three-button nav lives — without this the last control is under
+  // the system bar and unreachable.
+  const insets = useSafeAreaInsets();
+  const { name, start, end } = prayer;
 
-  // Snap the selectable range to whole 5-minute clock times inside the window,
-  // so the slider lands on 4:15 rather than 4:12 plus whatever the drag was.
-  const { firstMs, slotCount } = useMemo(() => {
-    const f = Math.ceil(start.getTime() / SNAP_MS) * SNAP_MS;
-    const l = Math.floor(end.getTime() / SNAP_MS) * SNAP_MS;
-    return { firstMs: f, slotCount: Math.max(0, Math.round((l - f) / SNAP_MS)) };
-  }, [start, end]);
+  // The slider's stops. Every one is resolved through the same helper the
+  // scheduler uses, so the time on screen is the time that will ring.
+  const options = useMemo(
+    () => alarmOptionsFor(name).map((o) => ({ ...o, ...resolveAlarmTime(prayer, o) })),
+    [name, prayer],
+  );
 
-  const [slot, setSlot] = useState(() => {
-    // Reopen on the alarm they already have; otherwise a quarter hour in.
-    const preferredMs =
-      current !== undefined
-        ? start.getTime() + current * 60_000
-        : start.getTime() + 15 * 60_000;
-    const s = Math.round((preferredMs - firstMs) / SNAP_MS);
-    return Math.min(Math.max(s, 0), slotCount);
+  // Reopen on the alarm they already have; otherwise the first stop.
+  const [index, setIndex] = useState(() => {
+    const found = options.findIndex((o) => sameAlarm(current, o));
+    return found >= 0 ? found : 0;
   });
+  const picked = options[Math.min(index, options.length - 1)];
 
-  const at = new Date(firstMs + slot * SNAP_MS);
-  const offsetMin = Math.round((at.getTime() - start.getTime()) / 60_000);
-  const usable = slotCount > 0;
+  // An alarm without the exact-alarm permission does not ring — Android
+  // schedules it loosely and refuses the ring service — so the permission is a
+  // precondition for setting one, not a footnote. Null while the first check is
+  // in flight, which keeps the CTA from flickering into a warning and back.
+  const [exactAllowed, setExactAllowed] = useState<boolean | null>(null);
+
+  const recheck = useCallback(() => {
+    canScheduleExactAlarms().then(setExactAllowed).catch(() => setExactAllowed(true));
+  }, []);
+
+  useEffect(() => { recheck(); }, [recheck]);
+
+  // The grant happens in a system screen, so returning to the app is the only
+  // moment we can notice it.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') recheck();
+    });
+    return () => sub.remove();
+  }, [recheck]);
+
+  const grant = () => {
+    triggerHaptic(hapticsEnabled, 'light');
+    openExactAlarmSettings();
+  };
 
   const save = () => {
     triggerHaptic(hapticsEnabled, 'medium');
-    onChoose(offsetMin);
+    onChoose({ anchor: picked.anchor, minutes: picked.minutes });
   };
 
   const clear = () => {
@@ -73,10 +89,15 @@ export default function PrayerAlarmSheet({ name, start, end, current, onClose, o
     onChoose(null);
   };
 
+  const usable = alarmEndFor(prayer).getTime() > start.getTime();
+
   return (
     <Modal transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.overlay} onPress={onClose}>
-        <Pressable onPress={() => {}} style={styles.sheet}>
+        <Pressable
+          onPress={() => {}}
+          style={[styles.sheet, { paddingBottom: Math.max(24, insets.bottom + 12) }]}
+        >
           <View style={styles.header}>
             <View style={styles.headerLeft}>
               <AlarmClock size={18} color={colors.primary} />
@@ -91,51 +112,76 @@ export default function PrayerAlarmSheet({ name, start, end, current, onClose, o
 
           {usable ? (
             <>
+              {/* The placement leads, the clock time follows: what the user is
+                  choosing is "15 min after Asr starts", and the time it works
+                  out to today is a consequence they only need to glance at. */}
               <View style={styles.readout}>
-                <Text style={styles.readoutTime}>{to12h(at)}</Text>
-                <Text style={styles.readoutOffset}>{formatOffset(offsetMin)}</Text>
+                <Text style={styles.readoutLabel}>
+                  {picked.clamped ? `mid-window · ${name} is short today` : picked.label}
+                </Text>
+                <Text style={styles.readoutTime}>{to12h(picked.at)} today</Text>
               </View>
 
+              {/* One stop per placement, not per minute: the slider slides
+                  between the four (five, for Isha) points an alarm is allowed
+                  to sit at, so it cannot land somewhere the window will not
+                  hold all year. */}
               <Slider
-                value={slot}
-                onValueChange={setSlot}
+                value={index}
+                onValueChange={setIndex}
                 onSlidingComplete={() => triggerHaptic(hapticsEnabled, 'tick')}
                 minimumValue={0}
-                maximumValue={slotCount}
+                maximumValue={options.length - 1}
                 step={1}
                 minimumTrackTintColor={colors.primary}
                 maximumTrackTintColor={colors.cardBorder}
                 thumbTintColor={colors.primary}
                 style={styles.slider}
-                accessibilityLabel={`Alarm time for ${name}`}
-                accessibilityValue={{ text: to12h(at) }}
+                accessibilityLabel={`Alarm placement for ${name}`}
+                accessibilityValue={{ text: `${picked.label}, ${to12h(picked.at)}` }}
               />
 
-              <View style={styles.scaleRow}>
-                <Text style={styles.scaleLabel}>{to12h(new Date(firstMs))}</Text>
-                <Text style={styles.scaleLabel}>
-                  {to12h(new Date(firstMs + slotCount * SNAP_MS))}
-                </Text>
-              </View>
+              {exactAllowed === false ? (
+                <View style={styles.permission}>
+                  <View style={styles.permissionHead}>
+                    <TriangleAlert size={15} color={colors.error} />
+                    <Text style={styles.permissionTitle}>Android is blocking alarms</Text>
+                  </View>
+                  <Text style={styles.permissionBody}>
+                    Without “Alarms & reminders”, this will not ring.
+                  </Text>
+                  <Pressable style={[styles.cta, styles.permissionCta]} onPress={grant}>
+                    <AlarmClock size={16} color="#fff" />
+                    <Text style={styles.ctaText}>Allow alarms & reminders</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Pressable
+                  style={[styles.cta, exactAllowed === null && styles.ctaWaiting]}
+                  onPress={save}
+                  disabled={exactAllowed === null}
+                >
+                  <AlarmClock size={16} color="#fff" />
+                  <Text style={styles.ctaText}>
+                    {current !== undefined ? 'Move alarm' : 'Set alarm'}
+                  </Text>
+                </Pressable>
+              )}
 
-              <Pressable style={styles.cta} onPress={save}>
-                <AlarmClock size={16} color="#fff" />
-                <Text style={styles.ctaText}>
-                  {current !== undefined ? `Move alarm to ${to12h(at)}` : `Set alarm for ${to12h(at)}`}
-                </Text>
-              </Pressable>
+              {/* Amber, because "this time is not fixed" is the one thing about
+                  the alarm a user can be surprised by later. */}
+              <Text style={styles.dynamic}>
+                Repeats daily · follows {name} as its time shifts
+              </Text>
 
+              {/* Turning an alarm off stays available either way: a user who
+                  revoked the permission still needs a way to clear the alarm. */}
               {current !== undefined && (
                 <Pressable style={styles.offBtn} onPress={clear}>
                   <BellOff size={15} color={colors.error} />
                   <Text style={styles.offText}>Turn off {name} alarm</Text>
                 </Pressable>
               )}
-
-              <Text style={styles.footnote}>
-                Rings every day until you turn it off, and follows {name} as the prayer
-                times shift through the year.
-              </Text>
             </>
           ) : (
             <Text style={styles.unavailable}>
@@ -148,40 +194,63 @@ export default function PrayerAlarmSheet({ name, start, end, current, onClose, o
   );
 }
 
-function makeStyles(colors: AppColors) {
+function makeStyles(colors: AppColors, isDark: boolean) {
+  // The mid amber reads on a dark card but washes out on a white one, so the
+  // light theme takes the deeper shade — same signal, legible either way.
+  const amber = isDark ? colors.accent : colors.accentDark;
+
   return StyleSheet.create({
     overlay: { flex: 1, backgroundColor: '#00000066', justifyContent: 'flex-end' },
+    // paddingBottom is applied at the call site, from the safe-area inset.
     sheet: {
       backgroundColor: colors.card,
       borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl,
-      padding: 20, paddingBottom: 28, ...SHADOW.strong,
+      padding: 20, ...SHADOW.strong,
     },
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     title: { color: colors.text, fontSize: 17, fontWeight: '800' },
     window: { color: colors.textMuted, fontSize: 13, marginTop: 4 },
-    readout: { alignItems: 'center', marginTop: 18 },
-    readoutTime: { color: colors.primary, fontSize: 38, fontWeight: '800', letterSpacing: -0.5 },
-    readoutOffset: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
-    slider: { width: '100%', height: 40, marginTop: 10 },
-    scaleRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -4 },
-    scaleLabel: { color: colors.textMuted, fontSize: 11 },
+
+    readout: { alignItems: 'center', marginTop: 20 },
+    readoutLabel: {
+      color: colors.primary, fontSize: 21, fontWeight: '800',
+      textAlign: 'center', letterSpacing: -0.2,
+    },
+    readoutTime: {
+      color: colors.textMuted, fontSize: 12.5, marginTop: 3,
+      fontVariant: ['tabular-nums'],
+    },
+    slider: { width: '100%', height: 40, marginTop: 8 },
+    dynamic: {
+      color: amber, fontSize: 11.5, fontWeight: '700',
+      textAlign: 'center', marginTop: 10,
+    },
+
     cta: {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
       backgroundColor: colors.primary, borderRadius: RADIUS.md,
       paddingVertical: 14, marginTop: 18, ...DEPTH.button,
     },
     ctaText: { color: '#fff', fontSize: 15, fontWeight: '800' },
+    ctaWaiting: { opacity: 0.6 },
+    permission: {
+      marginTop: 18, padding: 14,
+      borderRadius: RADIUS.md, borderWidth: 1, borderColor: `${colors.error}55`,
+      backgroundColor: colors.surface,
+    },
+    permissionHead: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+    permissionTitle: { color: colors.error, fontSize: 13.5, fontWeight: '800', flexShrink: 1 },
+    permissionBody: {
+      color: colors.textSub, fontSize: 12, lineHeight: 17, marginTop: 6,
+    },
+    permissionCta: { marginTop: 12 },
     offBtn: {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
       paddingVertical: 12, marginTop: 10,
       borderRadius: RADIUS.md, borderWidth: 1, borderColor: colors.cardBorder,
     },
     offText: { color: colors.error, fontSize: 14, fontWeight: '700' },
-    footnote: {
-      color: colors.textMuted, fontSize: 11, textAlign: 'center',
-      marginTop: 14, lineHeight: 15,
-    },
     unavailable: {
       color: colors.textMuted, fontSize: 13, textAlign: 'center',
       marginTop: 24, marginBottom: 12, lineHeight: 19,

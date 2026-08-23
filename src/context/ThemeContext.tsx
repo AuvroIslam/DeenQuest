@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { DARK_COLORS, LIGHT_COLORS, type AppColors } from '../theme';
+import { DEFAULT_RECITE_RATE, loadReciteRate, saveReciteRate, type ReciteRate } from '../lib/quran-audio';
 import { DEFAULT_TRANSLATION_ID } from '../lib/translations';
 import { getUserProfile, updateUserPreferences } from '../lib/firestore';
 import { useAuth } from './AuthContext';
@@ -17,6 +18,9 @@ interface ThemeContextValue {
   setTranslationId: (id: string) => void;
   hapticsEnabled: boolean;
   toggleHaptics: () => void;
+  /** Recitation speed, shared by the Quran reader and the reading session. */
+  reciteRate: ReciteRate;
+  setReciteRate: (rate: ReciteRate) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
@@ -27,6 +31,8 @@ const ThemeContext = createContext<ThemeContextValue>({
   setTranslationId: () => {},
   hapticsEnabled: true,
   toggleHaptics: () => {},
+  reciteRate: DEFAULT_RECITE_RATE,
+  setReciteRate: () => {},
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -34,6 +40,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [isDark, setIsDark] = useState(false);
   const [translationId, setTranslationIdState] = useState(DEFAULT_TRANSLATION_ID);
   const [hapticsEnabled, setHapticsEnabled] = useState(true);
+  const [reciteRate, setReciteRateState] = useState<ReciteRate>(DEFAULT_RECITE_RATE);
+
+  useEffect(() => { loadReciteRate().then(setReciteRateState); }, []);
 
   // Load local preferences from AsyncStorage on mount
   useEffect(() => {
@@ -87,6 +96,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const setReciteRate = useCallback((rate: ReciteRate) => {
+    setReciteRateState(rate);
+    saveReciteRate(rate).catch(() => {});
+  }, []);
+
   return (
     <ThemeContext.Provider value={{
       isDark,
@@ -96,6 +110,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setTranslationId,
       hapticsEnabled,
       toggleHaptics,
+      reciteRate,
+      setReciteRate,
     }}>
       {children}
     </ThemeContext.Provider>

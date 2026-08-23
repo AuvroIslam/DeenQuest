@@ -14,10 +14,13 @@ import { TimePerDay } from '../types';
 
 export const GOAL_SET_KEY = '@deenquest_goal_set';
 
+// The estimates used a "·" between the two halves, which floats mid-line and
+// reads as a stray full stop. A plain clause carries the same information
+// without the punctuation noise.
 const TIME_OPTIONS: { minutes: TimePerDay; label: string; estimate: string }[] = [
-  { minutes: 5, label: 'Light', estimate: '~16 ayahs/day · ~1 year' },
-  { minutes: 10, label: 'Regular', estimate: '~24 ayahs/day · ~8 months 20 days' },
-  { minutes: 15, label: 'Intensive', estimate: '~30 ayahs/day · ~6 months 28 days' },
+  { minutes: 5, label: 'Light', estimate: '~16 ayahs a day, finish in ~1 year' },
+  { minutes: 10, label: 'Regular', estimate: '~24 ayahs a day, finish in ~8½ months' },
+  { minutes: 15, label: 'Intensive', estimate: '~30 ayahs a day, finish in ~7 months' },
 ];
 
 export default function GoalSetupScreen({ uid, onDone }: { uid: string; onDone: () => void }) {
