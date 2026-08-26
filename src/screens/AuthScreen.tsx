@@ -21,7 +21,7 @@ import { useTheme } from '../context/ThemeContext';
 import { DEPTH, RADIUS, SHADOW } from '../theme';
 
 export default function AuthScreen() {
-  const { colors } = useTheme();
+  const { colors, t } = useTheme();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -41,10 +41,10 @@ export default function AuthScreen() {
 
   const handleSubmit = async () => {
     setError('');
-    if (needsConsent) { setError('Please accept the Privacy Policy to continue.'); return; }
-    if (!email.trim() || !password.trim()) { setError('Please fill in all fields.'); return; }
-    if (mode === 'signup' && !name.trim()) { setError('Please enter your name.'); return; }
-    if (password.length < 6) { setError('Password must be at least 6 characters.'); return; }
+    if (needsConsent) { setError(t('auth.errAccept')); return; }
+    if (!email.trim() || !password.trim()) { setError(t('auth.errFields')); return; }
+    if (mode === 'signup' && !name.trim()) { setError(t('auth.errName')); return; }
+    if (password.length < 6) { setError(t('auth.errPassword')); return; }
 
     setLoading(true);
     try {
@@ -57,14 +57,14 @@ export default function AuthScreen() {
       }
     } catch (e: any) {
       const msg: Record<string, string> = {
-        'auth/email-already-in-use': 'This email is already registered.',
-        'auth/user-not-found': 'No account found with this email.',
-        'auth/wrong-password': 'Incorrect password.',
-        'auth/invalid-email': 'Please enter a valid email address.',
-        'auth/invalid-credential': 'Incorrect email or password.',
-        'auth/too-many-requests': 'Too many attempts. Please try again later.',
+        'auth/email-already-in-use': t('auth.errEmailInUse'),
+        'auth/user-not-found': t('auth.errUserNotFound'),
+        'auth/wrong-password': t('auth.errWrongPassword'),
+        'auth/invalid-email': t('auth.errInvalidEmail'),
+        'auth/invalid-credential': t('auth.errInvalidCredential'),
+        'auth/too-many-requests': t('auth.errTooMany'),
       };
-      setError(msg[e.code] ?? 'Something went wrong. Please try again.');
+      setError(msg[e.code] ?? t('auth.errGeneric'));
     } finally {
       setLoading(false);
     }
@@ -72,7 +72,7 @@ export default function AuthScreen() {
 
   const handleGoogleSignIn = async () => {
     setError('');
-    if (needsConsent) { setError('Please accept the Privacy Policy to continue.'); return; }
+    if (needsConsent) { setError(t('auth.errAccept')); return; }
     setLoading(true);
     try {
       await GoogleSignin.hasPlayServices();
@@ -98,11 +98,11 @@ export default function AuthScreen() {
       if (e.code === statusCodes.SIGN_IN_CANCELLED) {
         // user cancelled — do nothing
       } else if (e.code === statusCodes.IN_PROGRESS) {
-        setError('Sign-in already in progress.');
+        setError(t('auth.errGoogleProgress'));
       } else if (e.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
-        setError('Google Play Services not available.');
+        setError(t('auth.errGooglePlay'));
       } else {
-        setError('Google sign-in failed. Please try again.');
+        setError(t('auth.errGoogleFailed'));
       }
     } finally {
       setLoading(false);
@@ -237,7 +237,7 @@ export default function AuthScreen() {
               />
               <Text style={styles.appName}>DeenQuest</Text>
               <Text style={styles.tagline}>
-                {mode === 'signin' ? 'Welcome back' : 'Create your account'}
+                {mode === 'signin' ? t('auth.welcomeBack') : t('auth.createTagline')}
               </Text>
             </View>
 
@@ -246,7 +246,7 @@ export default function AuthScreen() {
               {mode === 'signup' && (
                 <Field
                   icon={<User size={16} color={colors.textMuted} />}
-                  placeholder="Full name"
+                  placeholder={t('auth.name')}
                   value={name}
                   onChangeText={setName}
                   colors={colors}
@@ -255,7 +255,7 @@ export default function AuthScreen() {
               )}
               <Field
                 icon={<Mail size={16} color={colors.textMuted} />}
-                placeholder="Email address"
+                placeholder={t('auth.email')}
                 value={email}
                 onChangeText={setEmail}
                 keyboardType="email-address"
@@ -267,7 +267,7 @@ export default function AuthScreen() {
                 <Lock size={16} color={colors.textMuted} />
                 <TextInput
                   style={styles.fieldInput}
-                  placeholder="Password"
+                  placeholder={t('auth.password')}
                   placeholderTextColor={colors.textMuted}
                   value={password}
                   onChangeText={setPassword}
@@ -294,26 +294,28 @@ export default function AuthScreen() {
                     {accepted && <Check size={13} color="#fff" strokeWidth={3.5} />}
                   </View>
                   <Text style={styles.consentText}>
-                    I agree to the{' '}
+                    {t('auth.agreeBefore')}
                     <Text
                       style={styles.consentLink}
                       onPress={() => setShowPolicy(true)}
                       suppressHighlighting
                     >
-                      Privacy Policy
+                      {t('policy.title')}
                     </Text>
+                    {t('auth.agreeAfter')}
                   </Text>
                 </Pressable>
               ) : (
                 <Text style={styles.consentNotice}>
-                  By continuing you agree to the{' '}
+                  {t('auth.noticeBefore')}
                   <Text
                     style={styles.consentLink}
                     onPress={() => setShowPolicy(true)}
                     suppressHighlighting
                   >
-                    Privacy Policy
+                    {t('policy.title')}
                   </Text>
+                  {t('auth.noticeAfter')}
                 </Text>
               )}
 
@@ -329,14 +331,14 @@ export default function AuthScreen() {
                 {loading
                   ? <ActivityIndicator color={colors.white} />
                   : <Text style={styles.submitText}>
-                      {mode === 'signin' ? 'Sign In' : 'Create Account'}
+                      {mode === 'signin' ? t('auth.signIn') : t('auth.create')}
                     </Text>}
               </Pressable>
 
               {/* Divider */}
               <View style={styles.dividerRow}>
                 <View style={styles.dividerLine} />
-                <Text style={styles.dividerText}>or</Text>
+                <Text style={styles.dividerText}>{t('auth.or')}</Text>
                 <View style={styles.dividerLine} />
               </View>
 
@@ -351,16 +353,16 @@ export default function AuthScreen() {
                 <View style={styles.googleG}>
                   <Text style={styles.googleGText}>G</Text>
                 </View>
-                <Text style={styles.googleBtnText}>Continue with Google</Text>
+                <Text style={styles.googleBtnText}>{t('auth.google')}</Text>
               </Pressable>
 
               <View style={styles.switchRow}>
                 <Text style={styles.switchLabel}>
-                  {mode === 'signin' ? "Don't have an account?" : 'Already have an account?'}
+                  {mode === 'signin' ? t('auth.noAccount') : t('auth.haveAccount')}
                 </Text>
                 <Pressable onPress={switchMode} hitSlop={8}>
                   <Text style={styles.switchLink}>
-                    {mode === 'signin' ? 'Sign Up' : 'Sign In'}
+                    {mode === 'signin' ? t('auth.signUp') : t('auth.signIn')}
                   </Text>
                 </Pressable>
               </View>

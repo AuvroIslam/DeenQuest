@@ -27,7 +27,7 @@ const NEW_ID = '__new__';
 export default function BookmarkCollectionModal({
   uid, verseKey, surahName, arabic, translation, onClose, onSaved,
 }: Props) {
-  const { colors, hapticsEnabled } = useTheme();
+  const { colors, hapticsEnabled, t } = useTheme();
   // Clears the gesture bar / three-button nav under the sheet's foot.
   const insets = useSafeAreaInsets();
   const [collectionNames, setCollectionNames] = useState<string[]>([]);
@@ -49,12 +49,12 @@ export default function BookmarkCollectionModal({
   }, [uid]);
 
   const allOptions = [
-    { id: DEFAULT_ID, label: 'Default' },
+    { id: DEFAULT_ID, label: t('bm.default') },
     ...collectionNames.map((name) => ({ id: name, label: name })),
-    { id: NEW_ID, label: 'New collection…' },
+    { id: NEW_ID, label: t('bm.new') },
   ];
 
-  const selectedLabel = allOptions.find((o) => o.id === selectedId)?.label ?? 'Default';
+  const selectedLabel = allOptions.find((o) => o.id === selectedId)?.label ?? t('bm.default');
   const isNew = selectedId === NEW_ID;
 
   async function handleSave() {
@@ -79,7 +79,7 @@ export default function BookmarkCollectionModal({
       onSaved(added);
       onClose();
     } catch {
-      setError("Couldn't save this bookmark. Please try again.");
+      setError(t('bm.saveFailed'));
     } finally {
       setSaving(false);
     }
@@ -149,14 +149,14 @@ export default function BookmarkCollectionModal({
           >
 
             <View style={styles.header}>
-              <Text style={styles.title}>Save Bookmark</Text>
+              <Text style={styles.title}>{t('bm.title')}</Text>
               <Pressable onPress={onClose} hitSlop={8}>
                 <X size={20} color={colors.textMuted} />
               </Pressable>
             </View>
             <Text style={styles.subtitle}>{surahName} · {verseKey}</Text>
 
-            <Text style={styles.label}>Add to collection</Text>
+            <Text style={styles.label}>{t('bm.addTo')}</Text>
 
             <Pressable style={styles.trigger} onPress={() => setDropdownOpen((v) => !v)}>
               <View style={styles.triggerLeft}>
@@ -205,7 +205,7 @@ export default function BookmarkCollectionModal({
                 autoFocus
                 value={newName}
                 onChangeText={setNewName}
-                placeholder="Collection name"
+                placeholder={t('bm.name')}
                 placeholderTextColor={colors.textMuted}
                 maxLength={64}
                 style={styles.input}
@@ -223,7 +223,7 @@ export default function BookmarkCollectionModal({
             >
               {saving
                 ? <ActivityIndicator color="#fff" size="small" />
-                : <Text style={styles.saveBtnText}>Save Bookmark</Text>}
+                : <Text style={styles.saveBtnText}>{t('bm.title')}</Text>}
             </Pressable>
 
           </Pressable>

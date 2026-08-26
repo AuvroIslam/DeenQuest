@@ -17,15 +17,15 @@ export const GOAL_SET_KEY = '@deenquest_goal_set';
 // The estimates used a "·" between the two halves, which floats mid-line and
 // reads as a stray full stop. A plain clause carries the same information
 // without the punctuation noise.
-const TIME_OPTIONS: { minutes: TimePerDay; label: string; estimate: string }[] = [
-  { minutes: 5, label: 'Light', estimate: '~16 ayahs a day, finish in ~1 year' },
-  { minutes: 10, label: 'Regular', estimate: '~24 ayahs a day, finish in ~8½ months' },
-  { minutes: 15, label: 'Intensive', estimate: '~30 ayahs a day, finish in ~7 months' },
-];
+const TIME_OPTIONS = [
+  { minutes: 5 as TimePerDay, label: 'goal.light', estimate: 'goal.est5' },
+  { minutes: 10 as TimePerDay, label: 'goal.regular', estimate: 'goal.est10' },
+  { minutes: 15 as TimePerDay, label: 'goal.intensive', estimate: 'goal.est15' },
+] as const;
 
 export default function GoalSetupScreen({ uid, onDone }: { uid: string; onDone: () => void }) {
   const { uid: ctxUid } = useAuth();
-  const { colors, hapticsEnabled } = useTheme();
+  const { colors, hapticsEnabled, t } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const effectiveUid = uid || ctxUid;
   const [saving, setSaving] = useState<TimePerDay | null>(null);
@@ -50,14 +50,14 @@ export default function GoalSetupScreen({ uid, onDone }: { uid: string; onDone: 
           <Image source={require('../../elementsApp/reading-removebg-preview.png')} style={styles.mascot} />
           <View style={styles.bubble}>
             <View style={styles.bubbleTail} />
-            <Text style={styles.bubbleText}>Assalamu Alaykum! How much time can you give the Quran each day?</Text>
+            <Text style={styles.bubbleText}>{t('goal.bubble')}</Text>
           </View>
         </View>
 
         <View style={styles.header}>
-          <Text style={styles.stepLabel}>Your daily habit</Text>
-          <Text style={styles.title}>How much time per day?</Text>
-          <Text style={styles.subtitle}>Read or listen a little each day and finish the whole Quran, one session at a time.</Text>
+          <Text style={styles.stepLabel}>{t('goal.step')}</Text>
+          <Text style={styles.title}>{t('goal.title')}</Text>
+          <Text style={styles.subtitle}>{t('goal.subtitle')}</Text>
         </View>
 
         <View style={{ gap: 14 }}>
@@ -65,12 +65,13 @@ export default function GoalSetupScreen({ uid, onDone }: { uid: string; onDone: 
             <TimeCard
               key={minutes}
               minutes={minutes}
-              label={label}
-              estimate={estimate}
+              label={t(label)}
+              estimate={t(estimate)}
               loading={saving === minutes}
               onPress={() => handleSelect(minutes)}
               styles={styles}
               colors={colors}
+              unit={t('common.min')}
             />
           ))}
         </View>
@@ -79,7 +80,8 @@ export default function GoalSetupScreen({ uid, onDone }: { uid: string; onDone: 
   );
 }
 
-function TimeCard({ minutes, label, estimate, loading, onPress, styles, colors }: {
+function TimeCard({ minutes, label, estimate, loading, onPress, styles, colors, unit }: {
+  unit: string;
   minutes: number; label: string; estimate: string; loading: boolean;
   onPress: () => void; styles: ReturnType<typeof makeStyles>; colors: AppColors;
 }) {
@@ -94,7 +96,7 @@ function TimeCard({ minutes, label, estimate, loading, onPress, styles, colors }
     >
       <View style={styles.timeCircle}>
         <Text style={styles.timeNum}>{minutes}</Text>
-        <Text style={styles.timeUnit}>min</Text>
+        <Text style={styles.timeUnit}>{unit}</Text>
       </View>
       <View style={styles.cardText}>
         <Text style={styles.cardTitle}>{label}</Text>

@@ -1,7 +1,7 @@
 import {
   Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, Crown, Flame, Globe,
-  LogOut, Medal, Moon, Shield, ShieldCheck, Star, Sun, Trash2, TrendingUp, Trophy,
-  Vibrate, Zap,
+  Languages, LogOut, Medal, Moon, Shield, ShieldCheck, Star, Sun, Trash2,
+  TrendingUp, Trophy, Vibrate, Zap,
 } from 'lucide-react-native';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
@@ -19,6 +19,7 @@ import PrivacyPolicyModal from '../components/PrivacyPolicyModal';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { auth } from '../lib/firebase';
+import { LANGUAGES } from '../lib/i18n';
 import { DELETE_ACCOUNT_URL } from '../lib/legal';
 import { deleteAllUserData, getBookmarks, getUserProfile, updateUserPlan } from '../lib/firestore';
 import { getSurahList } from '../services/quran-api';
@@ -35,12 +36,12 @@ interface Profile {
 }
 
 function getLevel(xp: number) {
-  if (xp < 100) return { level: 1, title: 'Seeker', next: 100 };
-  if (xp < 300) return { level: 2, title: 'Student', next: 300 };
-  if (xp < 600) return { level: 3, title: 'Reader', next: 600 };
-  if (xp < 1000) return { level: 4, title: 'Reciter', next: 1000 };
-  if (xp < 1500) return { level: 5, title: 'Devoted', next: 1500 };
-  return { level: 6, title: 'Hafidh', next: Infinity };
+  if (xp < 100) return { level: 1, title: 'level.1' as const, next: 100 };
+  if (xp < 300) return { level: 2, title: 'level.2' as const, next: 300 };
+  if (xp < 600) return { level: 3, title: 'level.3' as const, next: 600 };
+  if (xp < 1000) return { level: 4, title: 'level.4' as const, next: 1000 };
+  if (xp < 1500) return { level: 5, title: 'level.5' as const, next: 1500 };
+  return { level: 6, title: 'level.6' as const, next: Infinity };
 }
 
 /**
@@ -52,17 +53,20 @@ function getLevel(xp: number) {
 const DANGER_DEPTH = { borderBottomWidth: 4, borderBottomColor: '#991B1B' };
 
 const BADGES = [
-  { id: 'first', label: 'First Session', icon: Star, color: '#7C3AED', xpRequired: 10 },
-  { id: 'streak_3', label: '3-Day Streak', icon: TrendingUp, color: '#FF6B35', streakRequired: 3 },
-  { id: 'xp_100', label: '100 XP', icon: Trophy, color: '#F59E0B', xpRequired: 100 },
-  { id: 'streak_7', label: 'Week Warrior', icon: Shield, color: '#DC2626', streakRequired: 7 },
-  { id: 'xp_500', label: '500 XP', icon: Crown, color: '#6D28D9', xpRequired: 500 },
-  { id: 'streak_30', label: 'Month Strong', icon: Medal, color: '#059669', streakRequired: 30 },
+  { id: 'first', label: 'badge.first' as const, icon: Star, color: '#7C3AED', xpRequired: 10 },
+  { id: 'streak_3', label: 'badge.streak3' as const, icon: TrendingUp, color: '#FF6B35', streakRequired: 3 },
+  { id: 'xp_100', label: 'badge.xp100' as const, icon: Trophy, color: '#F59E0B', xpRequired: 100 },
+  { id: 'streak_7', label: 'badge.streak7' as const, icon: Shield, color: '#DC2626', streakRequired: 7 },
+  { id: 'xp_500', label: 'badge.xp500' as const, icon: Crown, color: '#6D28D9', xpRequired: 500 },
+  { id: 'streak_30', label: 'badge.streak30' as const, icon: Medal, color: '#059669', streakRequired: 30 },
 ];
 
 export default function ProfileScreen() {
   const { uid, user } = useAuth();
-  const { isDark, colors, toggleTheme, translationId, setTranslationId, hapticsEnabled, toggleHaptics } = useTheme();
+  const {
+    isDark, colors, toggleTheme, translationId, setTranslationId,
+    hapticsEnabled, toggleHaptics, lang, setLang, t,
+  } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -72,6 +76,7 @@ export default function ProfileScreen() {
   const [showAllBookmarks, setShowAllBookmarks] = useState(false);
   const [showSignOutModal, setShowSignOutModal] = useState(false);
   const [showTranslationPicker, setShowTranslationPicker] = useState(false);
+  const [showLanguagePicker, setShowLanguagePicker] = useState(false);
   const [surahList, setSurahList] = useState<any[]>([]);
   const [showPolicy, setShowPolicy] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -146,7 +151,7 @@ export default function ProfileScreen() {
     if (!uid || deleting) return;
     setDeleteError('');
     if (signedInWithPassword && !deletePassword) {
-      setDeleteError('Enter your password to confirm.');
+      setDeleteError(t('pr.deleteNeedPassword'));
       return;
     }
 
@@ -160,17 +165,17 @@ export default function ProfileScreen() {
       await GoogleSignin.signOut().catch(() => {});
     } catch (e: any) {
       const msg: Record<string, string> = {
-        'auth/wrong-password': 'That password is not correct.',
-        'auth/invalid-credential': 'That password is not correct.',
-        'auth/too-many-requests': 'Too many attempts. Try again in a few minutes.',
-        'auth/network-request-failed': 'No connection. Try again once you are online.',
-        [statusCodes.SIGN_IN_CANCELLED]: 'Cancelled — nothing was deleted.',
+        'auth/wrong-password': t('pr.deleteWrongPassword'),
+        'auth/invalid-credential': t('pr.deleteWrongPassword'),
+        'auth/too-many-requests': t('pr.deleteTooMany'),
+        'auth/network-request-failed': t('pr.deleteOffline'),
+        [statusCodes.SIGN_IN_CANCELLED]: t('pr.deleteCancelled'),
       };
       setDeleteError(
         msg[e?.code]
         ?? (e?.message === 'need-password'
-          ? 'Enter your password to confirm.'
-          : 'Could not delete the account. Please try again.'),
+          ? t('pr.deleteNeedPassword')
+          : t('pr.deleteFailed')),
       );
       setDeleting(false);
       return;
@@ -230,8 +235,8 @@ export default function ProfileScreen() {
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <View>
-            <Text style={styles.title}>Profile</Text>
-            <Text style={styles.subtitle}>Keep going, keep growing</Text>
+            <Text style={styles.title}>{t('pr.title')}</Text>
+            <Text style={styles.subtitle}>{t('pr.subtitle')}</Text>
           </View>
         </View>
 
@@ -243,13 +248,13 @@ export default function ProfileScreen() {
             <View style={styles.profileCard}>
               <Image source={require('../../elementsApp/achievement-removebg-preview.png')} style={styles.avatar} />
               <View style={styles.profileInfo}>
-                <Text style={styles.displayName}>{user?.displayName ?? user?.email?.split('@')[0] ?? 'My Account'}</Text>
+                <Text style={styles.displayName}>{user?.displayName ?? user?.email?.split('@')[0] ?? t('pr.myAccount')}</Text>
                 <View style={styles.levelRow}>
                   <View style={styles.levelBadge}>
                     <Star size={11} color={colors.white} fill={colors.white} />
-                    <Text style={styles.levelBadgeText}>Level {level}</Text>
+                    <Text style={styles.levelBadgeText}>{t('pr.level', { n: level })}</Text>
                   </View>
-                  <Text style={styles.levelTitle}>{title}</Text>
+                  <Text style={styles.levelTitle}>{t(title)}</Text>
                 </View>
                 <View style={styles.xpBarBg}>
                   <View style={[styles.xpBarFill, { width: `${Math.min(progress * 100, 100)}%` as any }]} />
@@ -260,9 +265,9 @@ export default function ProfileScreen() {
 
             {/* Stats */}
             <View style={styles.statsRow}>
-              <StatChip value={streak} label="STREAK" accent="#FF6B35" icon={<Flame size={18} color="#FF6B35" fill="#FF6B35" />} styles={styles} />
-              <StatChip value={xp} label="XP" accent={colors.primary} icon={<Zap size={18} color={colors.primary} fill={colors.primary} />} styles={styles} />
-              <StatChip value={earnedBadges.length} label="BADGES" accent="#6366F1" icon={<Medal size={18} color="#6366F1" />} styles={styles} />
+              <StatChip value={streak} label={t('home.streak')} accent="#FF6B35" icon={<Flame size={18} color="#FF6B35" fill="#FF6B35" />} styles={styles} />
+              <StatChip value={xp} label={t('home.xp')} accent={colors.primary} icon={<Zap size={18} color={colors.primary} fill={colors.primary} />} styles={styles} />
+              <StatChip value={earnedBadges.length} label={t('pr.badges')} accent="#6366F1" icon={<Medal size={18} color="#6366F1" />} styles={styles} />
             </View>
 
             {/* Daily plan */}
@@ -270,18 +275,18 @@ export default function ProfileScreen() {
               <ImageBackground source={require('../../elementsApp/ayahbg3.jpeg')} style={styles.planCard} imageStyle={styles.planCardImage}>
                 <View style={styles.planOverlay}>
                   <View>
-                    <Text style={styles.planTitle}>Daily Plan</Text>
-                    <Text style={styles.planSub}>Small steps, big rewards</Text>
+                    <Text style={styles.planTitle}>{t('pr.planTitle')}</Text>
+                    <Text style={styles.planSub}>{t('pr.planSub')}</Text>
                   </View>
                   <View style={styles.planGoals}>
                     {([5, 10, 15] as TimePerDay[]).map((mins, i) => {
-                      const labels = ['Light', 'Regular', 'Intensive'];
+                      const labels = [t('goal.light'), t('goal.regular'), t('goal.intensive')];
                       const active = profile?.timePerDay === mins;
                       return (
                         <Pressable key={mins} onPress={() => handlePlanSwitch(mins)} style={[styles.planGoalItem, active && styles.planGoalActive]}>
                           <Text style={styles.planGoalNumber}>{mins}</Text>
                           <Text style={styles.planGoalLabel}>{labels[i]}</Text>
-                          <Text style={styles.planGoalSub}>min/day</Text>
+                          <Text style={styles.planGoalSub}>{t('pr.perDay')}</Text>
                         </Pressable>
                       );
                     })}
@@ -294,9 +299,9 @@ export default function ProfileScreen() {
               <View style={styles.planSection}>
                 <View style={styles.timeRemainingCard}>
                   <View style={styles.timeRemainingContent}>
-                    <Text style={styles.timeRemainingLabel}>Time to finish Quran</Text>
+                    <Text style={styles.timeRemainingLabel}>{t('pr.timeToFinish')}</Text>
                     <Text style={styles.timeRemainingValue}>{timeRemaining}</Text>
-                    <Text style={styles.timeRemainingSub}>at your current pace</Text>
+                    <Text style={styles.timeRemainingSub}>{t('pr.atPace')}</Text>
                   </View>
                 </View>
               </View>
@@ -304,12 +309,12 @@ export default function ProfileScreen() {
 
             {/* Settings */}
             <View style={styles.sectionWrap}>
-              <Text style={styles.sectionTitle}>Settings</Text>
+              <Text style={styles.sectionTitle}>{t('pr.settings')}</Text>
               <View style={styles.settingCard}>
                 <View style={styles.settingRow}>
                   <View style={styles.settingLeft}>
                     {isDark ? <Moon size={18} color={colors.primary} /> : <Sun size={18} color={colors.primary} />}
-                    <Text style={styles.settingLabel}>Dark Mode</Text>
+                    <Text style={styles.settingLabel}>{t('pr.darkMode')}</Text>
                   </View>
                   <Switch value={isDark} onValueChange={toggleTheme} trackColor={{ false: colors.cardBorder, true: colors.primaryLight }} thumbColor={isDark ? colors.primary : colors.white} />
                 </View>
@@ -318,7 +323,7 @@ export default function ProfileScreen() {
                 <View style={styles.settingRow}>
                   <View style={styles.settingLeft}>
                     <Vibrate size={18} color={colors.primary} />
-                    <Text style={styles.settingLabel}>Haptic Feedback</Text>
+                    <Text style={styles.settingLabel}>{t('pr.haptics')}</Text>
                   </View>
                   <Switch value={hapticsEnabled} onValueChange={toggleHaptics} trackColor={{ false: colors.cardBorder, true: colors.primaryLight }} thumbColor={hapticsEnabled ? colors.primary : colors.white} />
                 </View>
@@ -327,10 +332,27 @@ export default function ProfileScreen() {
                 <Pressable style={styles.settingRow} onPress={() => setShowTranslationPicker(true)}>
                   <View style={styles.settingLeft}>
                     <Globe size={18} color={colors.primary} />
-                    <Text style={styles.settingLabel}>Translation</Text>
+                    <Text style={styles.settingLabel}>{t('pr.translation')}</Text>
                   </View>
                   <View style={styles.settingRight}>
                     <Text style={styles.settingValue} numberOfLines={1}>{currentTranslation.name}</Text>
+                    <ChevronRight size={16} color={colors.textMuted} />
+                  </View>
+                </Pressable>
+              </View>
+              {/* App language — distinct from Translation above, which picks
+                  the Quran edition. Shows the language in its own script, the
+                  way a language list always should. */}
+              <View style={styles.settingCard}>
+                <Pressable style={styles.settingRow} onPress={() => setShowLanguagePicker(true)}>
+                  <View style={styles.settingLeft}>
+                    <Languages size={18} color={colors.primary} />
+                    <Text style={styles.settingLabel}>{t('pr.language')}</Text>
+                  </View>
+                  <View style={styles.settingRight}>
+                    <Text style={styles.settingValue} numberOfLines={1}>
+                      {LANGUAGES.find((l) => l.id === lang)?.native}
+                    </Text>
                     <ChevronRight size={16} color={colors.textMuted} />
                   </View>
                 </Pressable>
@@ -339,7 +361,7 @@ export default function ProfileScreen() {
                 <Pressable style={styles.settingRow} onPress={() => setShowPolicy(true)}>
                   <View style={styles.settingLeft}>
                     <ShieldCheck size={18} color={colors.primary} />
-                    <Text style={styles.settingLabel}>Privacy Policy</Text>
+                    <Text style={styles.settingLabel}>{t('pr.privacy')}</Text>
                   </View>
                   <ChevronRight size={16} color={colors.textMuted} />
                 </Pressable>
@@ -348,7 +370,7 @@ export default function ProfileScreen() {
 
             {/* Badges */}
             <View style={styles.sectionWrap}>
-              <Text style={styles.sectionTitle}>Your Badges</Text>
+              <Text style={styles.sectionTitle}>{t('pr.yourBadges')}</Text>
               <View style={styles.badgesGrid}>
                 {BADGES.map((b) => {
                   const earned = earnedBadges.some((e) => e.id === b.id);
@@ -359,7 +381,7 @@ export default function ProfileScreen() {
                         <View style={[styles.badgeIconWrap, { backgroundColor: earned ? `${b.color}20` : colors.surfaceDark }]}>
                           <Icon size={24} color={earned ? b.color : colors.textMuted} strokeWidth={1.5} />
                         </View>
-                        <Text style={[styles.badgeLabel, !earned && styles.badgeLabelLocked]}>{b.label}</Text>
+                        <Text style={[styles.badgeLabel, !earned && styles.badgeLabelLocked]}>{t(b.label)}</Text>
                       </View>
                     </View>
                   );
@@ -370,20 +392,20 @@ export default function ProfileScreen() {
             {/* Bookmarks */}
             <View style={styles.sectionWrap}>
               <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>Bookmarks</Text>
+                <Text style={styles.sectionTitle}>{t('pr.bookmarks')}</Text>
                 {bookmarks.length > 8 && (
                   <Pressable hitSlop={8} onPress={() => setShowAllBookmarks((v) => !v)}>
-                    <Text style={styles.viewAll}>{showAllBookmarks ? 'Show less' : 'View all  ›'}</Text>
+                    <Text style={styles.viewAll}>{showAllBookmarks ? t('pr.showLess') : t('pr.viewAll')}</Text>
                   </Pressable>
                 )}
               </View>
               {bookmarks.length === 0 ? (
-                <Text style={styles.bmEmpty}>No bookmarks yet — save an ayah while reading.</Text>
+                <Text style={styles.bmEmpty}>{t('pr.noBookmarks')}</Text>
               ) : (() => {
                 const displayed = showAllBookmarks ? bookmarks : bookmarks.slice(0, 8);
                 const groups: Record<string, typeof bookmarks> = {};
                 displayed.forEach((b) => {
-                  const key = b.collectionName ?? 'Default';
+                  const key = b.collectionName ?? t('bm.default');
                   (groups[key] = groups[key] ?? []).push(b);
                 });
                 return Object.entries(groups).map(([col, bms]) => (
@@ -414,14 +436,14 @@ export default function ProfileScreen() {
             <View style={{ paddingHorizontal: 16, marginBottom: 32, gap: 10 }}>
               <Pressable onPress={() => setShowSignOutModal(true)} style={({ pressed }) => [styles.signOutBtn, pressed && DEPTH.buttonPressed]}>
                 <LogOut size={18} color={colors.primary} />
-                <Text style={styles.signOutText}>Sign Out</Text>
+                <Text style={styles.signOutText}>{t('pr.signOut')}</Text>
               </Pressable>
               <Pressable
                 onPress={() => setShowDeleteModal(true)}
                 style={({ pressed }) => [styles.deleteBtn, pressed && DEPTH.buttonPressed]}
               >
                 <Trash2 size={17} color={colors.error} />
-                <Text style={styles.deleteText}>Delete Account</Text>
+                <Text style={styles.deleteText}>{t('pr.delete')}</Text>
               </Pressable>
             </View>
           </>
@@ -432,7 +454,7 @@ export default function ProfileScreen() {
           <Pressable style={styles.translationModalOverlay} onPress={() => setShowTranslationPicker(false)}>
             {/* Inset keeps the last row clear of the gesture bar / nav buttons. */}
             <View style={[styles.modalSheet, { paddingBottom: Math.max(24, insets.bottom + 12) }]}>
-              <Text style={styles.modalSheetTitle}>Translation Language</Text>
+              <Text style={styles.modalSheetTitle}>{t('pr.translationPicker')}</Text>
               <FlatList
                 data={TRANSLATION_OPTIONS}
                 keyExtractor={(item) => item.id}
@@ -455,15 +477,36 @@ export default function ProfileScreen() {
           <Pressable style={styles.modalOverlay} onPress={() => setShowSignOutModal(false)}>
             <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
               <View style={styles.modalIconWrap}><LogOut size={28} color={colors.primary} /></View>
-              <Text style={styles.modalTitle}>Sign Out?</Text>
-              <Text style={styles.modalBody}>You'll need to sign in again to access your progress and streak.</Text>
+              <Text style={styles.modalTitle}>{t('pr.signOutQ')}</Text>
+              <Text style={styles.modalBody}>{t('pr.signOutBody')}</Text>
               <Pressable onPress={confirmSignOut} style={({ pressed }) => [styles.modalConfirmBtn, pressed && DEPTH.buttonPressed]}>
-                <Text style={styles.modalConfirmText}>Yes, Sign Out</Text>
+                <Text style={styles.modalConfirmText}>{t('pr.signOutYes')}</Text>
               </Pressable>
               <Pressable onPress={() => setShowSignOutModal(false)} style={({ pressed }) => [styles.modalCancelBtn, pressed && DEPTH.buttonPressed]}>
-                <Text style={styles.modalCancelText}>Cancel</Text>
+                <Text style={styles.modalCancelText}>{t('common.cancel')}</Text>
               </Pressable>
             </Pressable>
+          </Pressable>
+        </Modal>
+
+        {/* App language */}
+        <Modal visible={showLanguagePicker} transparent animationType="slide" onRequestClose={() => setShowLanguagePicker(false)}>
+          <Pressable style={styles.translationModalOverlay} onPress={() => setShowLanguagePicker(false)}>
+            <View style={[styles.modalSheet, { paddingBottom: Math.max(24, insets.bottom + 12) }]}>
+              <Text style={styles.modalSheetTitle}>{t('pr.languagePicker')}</Text>
+              {LANGUAGES.map((l) => (
+                <Pressable
+                  key={l.id}
+                  style={[styles.translationOption, l.id === lang && styles.translationOptionActive]}
+                  onPress={() => { setLang(l.id); setShowLanguagePicker(false); }}
+                >
+                  <Text style={[styles.translationOptionText, l.id === lang && styles.translationOptionTextActive]}>
+                    {l.native}
+                  </Text>
+                  {l.id === lang && <Check size={16} color={colors.primary} />}
+                </Pressable>
+              ))}
+            </View>
           </Pressable>
         </Modal>
 
@@ -475,16 +518,13 @@ export default function ProfileScreen() {
               <View style={[styles.modalIconWrap, styles.modalIconWrapDanger]}>
                 <Trash2 size={26} color={colors.error} />
               </View>
-              <Text style={styles.modalTitle}>Delete Account?</Text>
-              <Text style={styles.modalBody}>
-                Your account, reading progress, streak, XP, and bookmarks are permanently
-                deleted. This cannot be undone.
-              </Text>
+              <Text style={styles.modalTitle}>{t('pr.deleteQ')}</Text>
+              <Text style={styles.modalBody}>{t('pr.deleteBody')}</Text>
 
               {signedInWithPassword ? (
                 <TextInput
                   style={styles.deleteInput}
-                  placeholder="Confirm your password"
+                  placeholder={t('pr.deletePassword')}
                   placeholderTextColor={colors.textMuted}
                   value={deletePassword}
                   onChangeText={(t) => { setDeletePassword(t); setDeleteError(''); }}
@@ -493,9 +533,7 @@ export default function ProfileScreen() {
                   editable={!deleting}
                 />
               ) : (
-                <Text style={styles.deleteHint}>
-                  You may be asked to confirm with Google first.
-                </Text>
+                <Text style={styles.deleteHint}>{t('pr.deleteGoogleHint')}</Text>
               )}
 
               {!!deleteError && <Text style={styles.deleteError}>{deleteError}</Text>}
@@ -511,18 +549,18 @@ export default function ProfileScreen() {
               >
                 {deleting
                   ? <ActivityIndicator color={colors.white} />
-                  : <Text style={styles.deleteConfirmText}>Delete my account</Text>}
+                  : <Text style={styles.deleteConfirmText}>{t('pr.deleteConfirm')}</Text>}
               </Pressable>
               <Pressable
                 onPress={closeDeleteModal}
                 disabled={deleting}
                 style={({ pressed }) => [styles.modalCancelBtn, pressed && DEPTH.buttonPressed]}
               >
-                <Text style={styles.modalCancelText}>Cancel</Text>
+                <Text style={styles.modalCancelText}>{t('common.cancel')}</Text>
               </Pressable>
 
               <Pressable onPress={() => Linking.openURL(DELETE_ACCOUNT_URL).catch(() => {})} hitSlop={8}>
-                <Text style={styles.deleteWebLink}>Request deletion on the web instead</Text>
+                <Text style={styles.deleteWebLink}>{t('pr.deleteWeb')}</Text>
               </Pressable>
             </Pressable>
           </Pressable>

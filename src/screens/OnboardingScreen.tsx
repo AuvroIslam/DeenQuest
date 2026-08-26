@@ -12,31 +12,16 @@ import { DEPTH, RADIUS, SHADOW } from '../theme';
 const { width } = Dimensions.get('window');
 export const ONBOARDING_KEY = '@deenquest_onboarded';
 
+// 5 is the smallest plan in GoalSetupScreen's TIME_OPTIONS — promising a
+// shorter commitment than the app actually offers reads as a bait.
 const SLIDES = [
-  {
-    id: '1',
-    // 5 is the smallest plan in GoalSetupScreen's TIME_OPTIONS — promising a
-    // shorter commitment than the app actually offers reads as a bait.
-    title: 'Finish the Quran,\n5 minutes a day',
-    sub: 'Read or listen to a little every day and complete the whole Quran, one session at a time.',
-    image: require('../../elementsApp/waving_onboarding-removebg-preview.png'),
-  },
-  {
-    id: '2',
-    title: 'Read, Listen\n& Understand',
-    sub: 'Every ayah with Arabic, meaning and pronunciation, plus authentic recitation.',
-    image: require('../../elementsApp/reciting-removebg-preview.png'),
-  },
-  {
-    id: '3',
-    title: 'Never Miss\na Prayer',
-    sub: 'Accurate salah times for your location, adhan reminders, and home-screen widgets.',
-    image: require('../../elementsApp/dua_praying-removebg-preview.png'),
-  },
-];
+  { id: '1', title: 'ob.title1', sub: 'ob.sub1', image: require('../../elementsApp/waving_onboarding-removebg-preview.png') },
+  { id: '2', title: 'ob.title2', sub: 'ob.sub2', image: require('../../elementsApp/reciting-removebg-preview.png') },
+  { id: '3', title: 'ob.title3', sub: 'ob.sub3', image: require('../../elementsApp/dua_praying-removebg-preview.png') },
+] as const;
 
 export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
-  const { colors, hapticsEnabled } = useTheme();
+  const { colors, hapticsEnabled, t } = useTheme();
   const [index, setIndex] = useState(0);
   const [nextPressed, setNextPressed] = useState(false);
   const flatRef = useRef<FlatList>(null);
@@ -140,8 +125,8 @@ export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
           renderItem={({ item }) => (
             <View style={styles.slide}>
               <Image source={item.image} style={styles.character} />
-              <Text style={styles.title}>{item.title}</Text>
-              <Text style={styles.sub}>{item.sub}</Text>
+              <Text style={styles.title}>{t(item.title)}</Text>
+              <Text style={styles.sub}>{t(item.sub)}</Text>
             </View>
           )}
         />
@@ -164,13 +149,13 @@ export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
             onPressOut={() => setNextPressed(false)}
           >
             <Text style={styles.nextBtnText}>
-              {index === SLIDES.length - 1 ? 'Get Started' : 'Next'}
+              {index === SLIDES.length - 1 ? t('ob.start') : t('ob.next')}
             </Text>
           </Pressable>
 
           {index < SLIDES.length - 1 && (
             <Pressable onPress={() => { triggerHaptic(hapticsEnabled, 'light'); finish(); }} style={styles.skipBtn}>
-              <Text style={styles.skipText}>Skip</Text>
+              <Text style={styles.skipText}>{t('ob.skip')}</Text>
             </Pressable>
           )}
         </View>

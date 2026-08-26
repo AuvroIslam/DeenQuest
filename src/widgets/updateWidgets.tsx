@@ -1,7 +1,8 @@
 import { Platform } from 'react-native';
 import { requestWidgetUpdate } from 'react-native-android-widget';
+import { loadLanguage } from '../lib/i18n';
 import { getTodayTimings } from '../lib/prayer-service';
-import { computeWidgetData, EMPTY_WIDGET_DATA, WidgetData } from './widgetData';
+import { computeWidgetData, emptyWidgetData, WidgetData } from './widgetData';
 import { renderVariant, WIDGET_VARIANTS } from './widgetTaskHandler';
 
 /**
@@ -10,9 +11,10 @@ import { renderVariant, WIDGET_VARIANTS } from './widgetTaskHandler';
  */
 export async function updatePrayerWidgets(): Promise<void> {
   if (Platform.OS !== 'android') return;
-  let data: WidgetData = EMPTY_WIDGET_DATA;
+  const lang = await loadLanguage().catch(() => 'en' as const);
+  let data: WidgetData = emptyWidgetData(lang);
   try {
-    data = computeWidgetData(await getTodayTimings());
+    data = computeWidgetData(await getTodayTimings(), new Date(), lang);
   } catch {
     // render the placeholder if data can't be computed
   }
@@ -21,7 +23,9 @@ export async function updatePrayerWidgets(): Promise<void> {
   for (const widgetName of Object.keys(WIDGET_VARIANTS)) {
     await requestWidgetUpdate({
       widgetName,
-      renderWidget: () => renderVariant(widgetName, data),
+      // The callback fires once per placed widget, each with its own size —
+      // two copies of the same widget at different sizes get different layouts.
+      renderWidget: (info) => renderVariant(widgetName, data, info.height),
       widgetNotFound: () => {},
     }).catch(() => {});
   }

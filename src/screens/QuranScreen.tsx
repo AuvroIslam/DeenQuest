@@ -15,7 +15,7 @@ import BookmarkCollectionModal from '../components/BookmarkCollectionModal';
 
 export default function QuranScreen() {
   const { uid } = useAuth();
-  const { colors, translationId, reciteRate, setReciteRate } = useTheme();
+  const { colors, translationId, reciteRate, setReciteRate, t } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [chapters, setChapters] = useState<SurahMeta[]>([]);
   const [query, setQuery] = useState('');
@@ -153,7 +153,7 @@ export default function QuranScreen() {
           <Pressable
             onPress={cycleRate}
             style={[styles.rateBtn, reciteRate !== 1 && styles.rateBtnOn]}
-            accessibilityLabel={`Recitation speed ${formatRate(reciteRate)}. Tap to change.`}
+            accessibilityLabel={t('quran.speedA11y', { rate: formatRate(reciteRate) })}
           >
             <Text style={[styles.rateText, reciteRate !== 1 && styles.rateTextOn]}>
               {formatRate(reciteRate)}
@@ -177,13 +177,13 @@ export default function QuranScreen() {
         {loadingAyahs ? (
           <View style={styles.loadingWrap}>
             <ActivityIndicator color={colors.primary} size="large" />
-            <Text style={styles.loadingText}>Loading surah…</Text>
+            <Text style={styles.loadingText}>{t('quran.loadingSurah')}</Text>
           </View>
         ) : ayahsError ? (
           <View style={styles.loadingWrap}>
-            <Text style={styles.loadingText}>Couldn't load this surah. Check your connection.</Text>
+            <Text style={styles.loadingText}>{t('quran.surahFailed')}</Text>
             <Pressable onPress={() => openChapter(selectedChapter)} style={styles.retryBtn}>
-              <Text style={styles.retryText}>Try again</Text>
+              <Text style={styles.retryText}>{t('common.tryAgain')}</Text>
             </Pressable>
           </View>
         ) : (
@@ -254,14 +254,14 @@ export default function QuranScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.title}>Quran</Text>
-        <Text style={styles.sub}>114 Surahs</Text>
+        <Text style={styles.title}>{t('quran.title')}</Text>
+        <Text style={styles.sub}>{t('quran.surahCount')}</Text>
       </View>
       <View style={styles.searchBar}>
         <Search size={16} color={colors.textMuted} />
         <TextInput
           style={styles.searchInput}
-          placeholder="Search surah name or number…"
+          placeholder={t('quran.search')}
           placeholderTextColor={colors.textMuted}
           value={query}
           onChangeText={setQuery}
@@ -271,9 +271,9 @@ export default function QuranScreen() {
         <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
       ) : error ? (
         <View style={styles.loadingWrap}>
-          <Text style={styles.loadingText}>Couldn't load surahs. Check your connection.</Text>
+          <Text style={styles.loadingText}>{t('quran.listFailed')}</Text>
           <Pressable onPress={loadChapters} style={styles.retryBtn}>
-            <Text style={styles.retryText}>Try again</Text>
+            <Text style={styles.retryText}>{t('common.tryAgain')}</Text>
           </Pressable>
         </View>
       ) : (
@@ -292,7 +292,7 @@ export default function QuranScreen() {
               </View>
               <View style={styles.surahRight}>
                 <Text style={styles.surahAr}>{item.name}</Text>
-                <Text style={styles.surahCount}>{item.numberOfAyahs} ayahs</Text>
+                <Text style={styles.surahCount}>{t('quran.ayahCount', { n: item.numberOfAyahs })}</Text>
               </View>
               <ChevronRight size={16} color={colors.textMuted} />
             </Pressable>
@@ -308,7 +308,7 @@ function AyahCard({ ayah, isSelected, isPlaying, isLoading, isBookmarked, onPlay
   isBookmarked?: boolean; onPlay: () => void; onBookmark?: () => void;
 }) {
   const [meaningOpen, setMeaningOpen] = useState(false);
-  const { colors } = useTheme();
+  const { colors, t } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
   return (
@@ -348,7 +348,7 @@ function AyahCard({ ayah, isSelected, isPlaying, isLoading, isBookmarked, onPlay
           <Pressable onPress={() => setMeaningOpen((v) => !v)} style={styles.actionBtn}>
             <BookOpen size={11} color={meaningOpen ? colors.primary : colors.textMuted} />
             <Text style={[styles.actionBtnText, meaningOpen && styles.actionBtnTextActive]}>
-              Meaning
+              {t('quran.meaning')}
             </Text>
           </Pressable>
         )}
@@ -359,7 +359,7 @@ function AyahCard({ ayah, isSelected, isPlaying, isLoading, isBookmarked, onPlay
               ? <BookmarkCheck size={11} color={colors.primary} />
               : <Bookmark size={11} color={colors.textMuted} />}
             <Text style={[styles.actionBtnText, isBookmarked && styles.actionBtnTextActive]}>
-              {isBookmarked ? 'Saved' : 'Save'}
+              {isBookmarked ? t('quran.saved') : t('quran.save')}
             </Text>
           </Pressable>
         )}

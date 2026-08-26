@@ -66,3 +66,9 @@ Thumbs.db
 CLAUDE.md
 AGENTS.md
 .claude/
+
+# ── Working notes — local only ───────────────────────────────────────
+# Setup/checklist scratch docs. README.md is the only .md that ships.
+FIREBASE_SETUP.md
+PLAY_SUBMISSION.md
+store-assets/

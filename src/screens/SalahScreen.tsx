@@ -44,7 +44,7 @@ function hms(ms: number): string {
 }
 
 export default function SalahScreen() {
-  const { colors } = useTheme();
+  const { colors, t, pn, lang } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const [raw, setRaw] = useState<RawTimings | null>(null);
@@ -117,7 +117,7 @@ export default function SalahScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Salah</Text>
+          <Text style={styles.title}>{t('salah.title')}</Text>
           {raw && (
             <View style={styles.locRow}>
               <MapPin size={12} color={colors.textMuted} />
@@ -141,9 +141,9 @@ export default function SalahScreen() {
         <View style={styles.center}><ActivityIndicator size="large" color={colors.primary} /></View>
       ) : !raw ? (
         <View style={styles.center}>
-          <Text style={styles.dimText}>Couldn't load prayer times.</Text>
+          <Text style={styles.dimText}>{t('salah.loadFailed')}</Text>
           <Pressable style={styles.retryBtn} onPress={() => load(true)}>
-            <Text style={styles.retryText}>Try again</Text>
+            <Text style={styles.retryText}>{t('common.tryAgain')}</Text>
           </Pressable>
         </View>
       ) : (
@@ -159,8 +159,10 @@ export default function SalahScreen() {
             end={{ x: 1, y: 1 }}
             style={styles.hero}
           >
-            <Text style={styles.heroLabel}>{next?.isTomorrow ? 'NEXT PRAYER (TOMORROW)' : 'NEXT PRAYER'}</Text>
-            <Text style={styles.heroName}>{next?.name ?? '—'}</Text>
+            <Text style={styles.heroLabel}>
+              {next?.isTomorrow ? t('salah.nextTomorrow') : t('salah.next')}
+            </Text>
+            <Text style={styles.heroName}>{next ? pn(next.name) : '—'}</Text>
             <Text style={styles.heroTime}>{next ? to12h(next.time) : ''}</Text>
             <View style={styles.heroCountWrap}>
               <Clock size={15} color="#fff" />
@@ -168,7 +170,7 @@ export default function SalahScreen() {
             </View>
             {active && (
               <Text style={styles.heroActive}>
-                {active.name} now · ends {dateTo12h(active.end)}
+                {t('salah.nowEnds', { name: pn(active.name), time: dateTo12h(active.end) })}
               </Text>
             )}
           </LinearGradient>
@@ -193,18 +195,24 @@ export default function SalahScreen() {
                   ]}
                 >
                   <View style={styles.prayerLeft}>
-                    <Text style={[styles.prayerName, (isActive || isNext) && styles.prayerNameHi]}>{w.name}</Text>
+                    <Text style={[styles.prayerName, (isActive || isNext) && styles.prayerNameHi]}>{pn(w.name)}</Text>
                     <Text style={styles.prayerWindow}>
                       {to12h(w.time)} – {dateTo12h(w.end)}
                     </Text>
                     {w.name === 'Isha' && w.midnight && (
                       <Text style={styles.midnightNote}>
-                        Preferred until {dateTo12h(w.midnight)}
+                        {t('salah.preferredUntil', { time: dateTo12h(w.midnight) })}
                       </Text>
                     )}
                     {makruh && (
                       <Text style={[styles.makruhNote, makruhNow && styles.makruhNoteNow]}>
-                        {makruhNow ? '● ' : ''}Avoid {dateTo12h(makruh.start)} – {dateTo12h(makruh.end)} ({makruh.reason})
+                        {makruhNow ? '● ' : ''}
+                        {t('salah.avoid', {
+                          from: dateTo12h(makruh.start),
+                          to: dateTo12h(makruh.end),
+                          reason: t(makruh.key === 'sunrise' ? 'makruh.sunrise'
+                            : makruh.key === 'zenith' ? 'makruh.zenith' : 'makruh.sunset'),
+                        })}
                       </Text>
                     )}
                   </View>
@@ -215,7 +223,7 @@ export default function SalahScreen() {
                     {isNext && (
                       <View style={styles.statusPillNext}>
                         <Text style={styles.statusPillNextText} numberOfLines={1}>
-                          in {formatRemaining(remainingMs)}
+                          {t('salah.in', { time: formatRemaining(remainingMs) })}
                         </Text>
                       </View>
                     )}
@@ -225,8 +233,11 @@ export default function SalahScreen() {
                       style={[styles.alarmBtn, alarmSet && styles.alarmBtnOn]}
                       accessibilityLabel={
                         alarmSet
-                          ? `Alarm set for ${w.name} at ${dateTo12h(new Date(resolveAlarmTime(w, settings.alarms[w.name]!).at))}`
-                          : `Set an alarm for ${w.name}`
+                          ? t('salah.alarmSetA11y', {
+                            name: pn(w.name),
+                            time: dateTo12h(new Date(resolveAlarmTime(w, settings.alarms[w.name]!).at)),
+                          })
+                          : t('salah.alarmSetForA11y', { name: pn(w.name) })
                       }
                     >
                       <AlarmClock size={17} color={alarmSet ? '#fff' : colors.primary} />
@@ -238,7 +249,9 @@ export default function SalahScreen() {
           </View>
 
           <Text style={styles.footnote}>
-            Times from Aladhan · {CALC_METHODS.find((m) => m.id === settings.method)?.name}
+            {t('salah.source', {
+              method: CALC_METHODS.find((m) => m.id === settings.method)?.name ?? '',
+            })}
           </Text>
         </ScrollView>
       )}
@@ -276,6 +289,7 @@ function LocationSetup({ styles, colors, onUseGps, onSearchCity }: {
   styles: ReturnType<typeof makeStyles>; colors: AppColors;
   onUseGps: () => Promise<boolean>; onSearchCity: (q: string) => Promise<boolean>;
 }) {
+  const { t } = useTheme();
   const [busy, setBusy] = useState(false);
   const [city, setCity] = useState('');
   const [notFound, setNotFound] = useState(false);
@@ -297,24 +311,24 @@ function LocationSetup({ styles, colors, onUseGps, onSearchCity }: {
   return (
     <View style={styles.setupWrap}>
       <View style={styles.setupIcon}><MapPin size={30} color={colors.primary} /></View>
-      <Text style={styles.setupTitle}>Set your location</Text>
-      <Text style={styles.setupSub}>Prayer times depend on where you are.</Text>
+      <Text style={styles.setupTitle}>{t('salah.setupTitle')}</Text>
+      <Text style={styles.setupSub}>{t('salah.setupSub')}</Text>
 
       <Pressable style={styles.setupPrimaryBtn} onPress={gps} disabled={busy}>
         {busy ? <ActivityIndicator color="#fff" /> : (
           <>
             <Navigation size={18} color="#fff" />
-            <Text style={styles.setupPrimaryText}>Use my location</Text>
+            <Text style={styles.setupPrimaryText}>{t('salah.useLocation')}</Text>
           </>
         )}
       </Pressable>
 
-      <Text style={styles.setupOr}>or search your city</Text>
+      <Text style={styles.setupOr}>{t('salah.orCity')}</Text>
       <View style={styles.setupSearch}>
         <Search size={16} color={colors.textMuted} />
         <TextInput
           style={styles.setupInput}
-          placeholder="e.g. Dhaka, London, Cairo…"
+          placeholder={t('salah.cityHint')}
           placeholderTextColor={colors.textMuted}
           value={city}
           onChangeText={setCity}
@@ -325,7 +339,7 @@ function LocationSetup({ styles, colors, onUseGps, onSearchCity }: {
           <ChevronRight size={20} color={city.trim() ? colors.primary : colors.textMuted} />
         </Pressable>
       </View>
-      {notFound && <Text style={styles.setupError}>Couldn't find that location. Try a nearby city, or enable GPS.</Text>}
+      {notFound && <Text style={styles.setupError}>{t('salah.cityFailed')}</Text>}
     </View>
   );
 }
@@ -337,6 +351,7 @@ function SettingsSheet({ open, onClose, settings, onChange, onChangeLocationGps,
   onChangeLocationCity: (q: string) => Promise<boolean>;
   styles: ReturnType<typeof makeStyles>; colors: AppColors;
 }) {
+  const { t } = useTheme();
   const [methodPickerOpen, setMethodPickerOpen] = useState(false);
   // Clears the gesture bar / three-button nav, which sits over the sheet's foot.
   const insets = useSafeAreaInsets();
@@ -352,22 +367,22 @@ function SettingsSheet({ open, onClose, settings, onChange, onChangeLocationGps,
           onPress={() => {}}
         >
           <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>Prayer Settings</Text>
+            <Text style={styles.sheetTitle}>{t('salah.settings')}</Text>
             <Pressable onPress={onClose} hitSlop={8}><X size={20} color={colors.textMuted} /></Pressable>
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false}>
             {/* Location */}
-            <Text style={styles.sheetSection}>Location</Text>
+            <Text style={styles.sheetSection}>{t('salah.location')}</Text>
             <Pressable style={styles.sheetRow} onPress={onChangeLocationGps}>
-              <View style={styles.sheetRowLeft}><Navigation size={16} color={colors.primary} /><Text style={styles.sheetRowLabel}>Use my current location</Text></View>
+              <View style={styles.sheetRowLeft}><Navigation size={16} color={colors.primary} /><Text style={styles.sheetRowLabel}>{t('salah.useCurrent')}</Text></View>
               <ChevronRight size={16} color={colors.textMuted} />
             </Pressable>
             <View style={styles.sheetSearch}>
               <Search size={15} color={colors.textMuted} />
               <TextInput
                 style={styles.sheetInput}
-                placeholder="Search a city…"
+                placeholder={t('salah.searchCity')}
                 placeholderTextColor={colors.textMuted}
                 value={city}
                 onChangeText={setCity}
@@ -377,7 +392,7 @@ function SettingsSheet({ open, onClose, settings, onChange, onChangeLocationGps,
             </View>
 
             {/* Calculation method */}
-            <Text style={styles.sheetSection}>Calculation method</Text>
+            <Text style={styles.sheetSection}>{t('salah.method')}</Text>
             <Pressable style={styles.sheetRow} onPress={() => setMethodPickerOpen((v) => !v)}>
               <View style={styles.sheetRowLeft}><Text style={styles.sheetRowLabel} numberOfLines={1}>{methodName}</Text></View>
               <ChevronRight size={16} color={colors.textMuted} style={{ transform: [{ rotate: methodPickerOpen ? '90deg' : '0deg' }] }} />
@@ -394,7 +409,7 @@ function SettingsSheet({ open, onClose, settings, onChange, onChangeLocationGps,
             )}
 
             {/* Madhab (Asr) */}
-            <Text style={styles.sheetSection}>Asr calculation (madhab)</Text>
+            <Text style={styles.sheetSection}>{t('salah.madhab')}</Text>
             <View style={styles.segment}>
               {MADHABS.map((mad) => (
                 <Pressable
@@ -409,11 +424,11 @@ function SettingsSheet({ open, onClose, settings, onChange, onChangeLocationGps,
 
             {/* Salah alarm — one switch. Whether Android will let us ring on
                 time is plumbing, so it only surfaces when it needs a tap. */}
-            <Text style={styles.sheetSection}>Prayer notifications</Text>
+            <Text style={styles.sheetSection}>{t('salah.notifications')}</Text>
             <View style={styles.sheetRow}>
               <View style={styles.sheetRowLeft}>
                 <AlarmClock size={16} color={colors.primary} />
-                <Text style={styles.sheetRowLabel}>Notify at prayer times</Text>
+                <Text style={styles.sheetRowLabel}>{t('salah.notifyAt')}</Text>
               </View>
               <Switch
                 value={settings.notificationsEnabled}

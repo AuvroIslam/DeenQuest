@@ -31,7 +31,7 @@ interface Props {
 }
 
 export default function PrayerAlarmSheet({ prayer, current, onClose, onChoose }: Props) {
-  const { colors, hapticsEnabled, isDark } = useTheme();
+  const { colors, hapticsEnabled, isDark, t, pn } = useTheme();
   const styles = useMemo(() => makeStyles(colors, isDark), [colors, isDark]);
   // A sheet sits against the bottom edge, which is exactly where the gesture
   // bar or the three-button nav lives — without this the last control is under
@@ -42,8 +42,16 @@ export default function PrayerAlarmSheet({ prayer, current, onClose, onChoose }:
   // The slider's stops. Every one is resolved through the same helper the
   // scheduler uses, so the time on screen is the time that will ring.
   const options = useMemo(
-    () => alarmOptionsFor(name).map((o) => ({ ...o, ...resolveAlarmTime(prayer, o) })),
-    [name, prayer],
+    () => alarmOptionsFor(name).map((o) => ({
+      ...o,
+      ...resolveAlarmTime(prayer, o),
+      label: t(o.labelKey, {
+        n: o.minutes,
+        name: pn(name),
+        end: o.endKey ? t(o.endKey, { name: pn(name) }) : '',
+      }),
+    })),
+    [name, prayer, t, pn],
   );
 
   // Reopen on the alarm they already have; otherwise the first stop.
@@ -101,14 +109,16 @@ export default function PrayerAlarmSheet({ prayer, current, onClose, onChoose }:
           <View style={styles.header}>
             <View style={styles.headerLeft}>
               <AlarmClock size={18} color={colors.primary} />
-              <Text style={styles.title}>Alarm for {name}</Text>
+              <Text style={styles.title}>{t('pa.title', { name: pn(name) })}</Text>
             </View>
             <Pressable onPress={onClose} hitSlop={8}>
               <X size={20} color={colors.textMuted} />
             </Pressable>
           </View>
 
-          <Text style={styles.window}>Window today {to12h(start)} – {to12h(end)}</Text>
+          <Text style={styles.window}>
+            {t('pa.window', { from: to12h(start), to: to12h(end) })}
+          </Text>
 
           {usable ? (
             <>
@@ -117,9 +127,9 @@ export default function PrayerAlarmSheet({ prayer, current, onClose, onChoose }:
                   out to today is a consequence they only need to glance at. */}
               <View style={styles.readout}>
                 <Text style={styles.readoutLabel}>
-                  {picked.clamped ? `mid-window · ${name} is short today` : picked.label}
+                  {picked.clamped ? t('pa.midWindow', { name: pn(name) }) : picked.label}
                 </Text>
-                <Text style={styles.readoutTime}>{to12h(picked.at)} today</Text>
+                <Text style={styles.readoutTime}>{t('pa.today', { time: to12h(picked.at) })}</Text>
               </View>
 
               {/* One stop per placement, not per minute: the slider slides
@@ -137,7 +147,7 @@ export default function PrayerAlarmSheet({ prayer, current, onClose, onChoose }:
                 maximumTrackTintColor={colors.cardBorder}
                 thumbTintColor={colors.primary}
                 style={styles.slider}
-                accessibilityLabel={`Alarm placement for ${name}`}
+                accessibilityLabel={t('pa.a11y', { name: pn(name) })}
                 accessibilityValue={{ text: `${picked.label}, ${to12h(picked.at)}` }}
               />
 
@@ -145,14 +155,12 @@ export default function PrayerAlarmSheet({ prayer, current, onClose, onChoose }:
                 <View style={styles.permission}>
                   <View style={styles.permissionHead}>
                     <TriangleAlert size={15} color={colors.error} />
-                    <Text style={styles.permissionTitle}>Android is blocking alarms</Text>
+                    <Text style={styles.permissionTitle}>{t('pa.blockedTitle')}</Text>
                   </View>
-                  <Text style={styles.permissionBody}>
-                    Without “Alarms & reminders”, this will not ring.
-                  </Text>
+                  <Text style={styles.permissionBody}>{t('pa.blockedBody')}</Text>
                   <Pressable style={[styles.cta, styles.permissionCta]} onPress={grant}>
                     <AlarmClock size={16} color="#fff" />
-                    <Text style={styles.ctaText}>Allow alarms & reminders</Text>
+                    <Text style={styles.ctaText}>{t('pa.allow')}</Text>
                   </Pressable>
                 </View>
               ) : (
@@ -163,30 +171,26 @@ export default function PrayerAlarmSheet({ prayer, current, onClose, onChoose }:
                 >
                   <AlarmClock size={16} color="#fff" />
                   <Text style={styles.ctaText}>
-                    {current !== undefined ? 'Move alarm' : 'Set alarm'}
+                    {current !== undefined ? t('pa.move') : t('pa.set')}
                   </Text>
                 </Pressable>
               )}
 
               {/* Amber, because "this time is not fixed" is the one thing about
                   the alarm a user can be surprised by later. */}
-              <Text style={styles.dynamic}>
-                Repeats daily · follows {name} as its time shifts
-              </Text>
+              <Text style={styles.dynamic}>{t('pa.dynamic', { name: pn(name) })}</Text>
 
               {/* Turning an alarm off stays available either way: a user who
                   revoked the permission still needs a way to clear the alarm. */}
               {current !== undefined && (
                 <Pressable style={styles.offBtn} onPress={clear}>
                   <BellOff size={15} color={colors.error} />
-                  <Text style={styles.offText}>Turn off {name} alarm</Text>
+                  <Text style={styles.offText}>{t('pa.turnOff', { name: pn(name) })}</Text>
                 </Pressable>
               )}
             </>
           ) : (
-            <Text style={styles.unavailable}>
-              This window is too short to place an alarm in.
-            </Text>
+            <Text style={styles.unavailable}>{t('pa.tooShort')}</Text>
           )}
         </Pressable>
       </Pressable>

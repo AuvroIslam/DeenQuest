@@ -2,8 +2,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { DARK_COLORS, LIGHT_COLORS, type AppColors } from '../theme';
 import { DEFAULT_RECITE_RATE, loadReciteRate, saveReciteRate, type ReciteRate } from '../lib/quran-audio';
+import {
+  DEFAULT_LANG, loadLanguage, prayerName, saveLanguage, translate,
+  type Lang, type StringKey, type TVars,
+} from '../lib/i18n';
 import { DEFAULT_TRANSLATION_ID } from '../lib/translations';
 import { getUserProfile, updateUserPreferences } from '../lib/firestore';
+import type { PrayerName } from '../services/prayer-api';
 import { useAuth } from './AuthContext';
 
 const THEME_KEY = '@deenquest/theme';
@@ -21,6 +26,13 @@ interface ThemeContextValue {
   /** Recitation speed, shared by the Quran reader and the reading session. */
   reciteRate: ReciteRate;
   setReciteRate: (rate: ReciteRate) => void;
+  /** UI language. Quran translation is a separate choice — see translationId. */
+  lang: Lang;
+  setLang: (lang: Lang) => void;
+  /** Look up a UI string in the current language. */
+  t: (key: StringKey, vars?: TVars) => string;
+  /** A prayer's name in the current language. */
+  pn: (name: PrayerName) => string;
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
@@ -33,6 +45,10 @@ const ThemeContext = createContext<ThemeContextValue>({
   toggleHaptics: () => {},
   reciteRate: DEFAULT_RECITE_RATE,
   setReciteRate: () => {},
+  lang: DEFAULT_LANG,
+  setLang: () => {},
+  t: (key) => translate(DEFAULT_LANG, key),
+  pn: (name) => name,
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -41,8 +57,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [translationId, setTranslationIdState] = useState(DEFAULT_TRANSLATION_ID);
   const [hapticsEnabled, setHapticsEnabled] = useState(true);
   const [reciteRate, setReciteRateState] = useState<ReciteRate>(DEFAULT_RECITE_RATE);
+  const [lang, setLangState] = useState<Lang>(DEFAULT_LANG);
 
   useEffect(() => { loadReciteRate().then(setReciteRateState); }, []);
+  useEffect(() => { loadLanguage().then(setLangState); }, []);
 
   // Load local preferences from AsyncStorage on mount
   useEffect(() => {
@@ -101,6 +119,25 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     saveReciteRate(rate).catch(() => {});
   }, []);
 
+  /**
+   * Switching to Bangla also moves the *Quran* translation to Bangla — but
+   * only for someone still on the untouched English default. Anyone who has
+   * deliberately chosen an edition keeps it.
+   */
+  const setLang = useCallback((next: Lang) => {
+    setLangState(next);
+    saveLanguage(next).catch(() => {});
+    if (next === 'bn' && translationId === DEFAULT_TRANSLATION_ID) {
+      setTranslationId('bn.bengali');
+    }
+  }, [translationId, setTranslationId]);
+
+  const t = useCallback(
+    (key: StringKey, vars?: TVars) => translate(lang, key, vars),
+    [lang],
+  );
+  const pn = useCallback((name: PrayerName) => prayerName(lang, name), [lang]);
+
   return (
     <ThemeContext.Provider value={{
       isDark,
@@ -112,6 +149,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       toggleHaptics,
       reciteRate,
       setReciteRate,
+      lang,
+      setLang,
+      t,
+      pn,
     }}>
       {children}
     </ThemeContext.Provider>

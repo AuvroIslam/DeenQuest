@@ -14,7 +14,7 @@ import { DEPTH, RADIUS, SHADOW } from '../theme';
 
 export default function ReadingSessionScreen() {
   const { uid } = useAuth();
-  const { colors, hapticsEnabled } = useTheme();
+  const { colors, hapticsEnabled, t } = useTheme();
   const navigation = useNavigation<any>();
 
   const [loading, setLoading] = useState(true);
@@ -113,25 +113,25 @@ export default function ReadingSessionScreen() {
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <View style={styles.doneWrap}>
           <Image source={require('../../elementsApp/celebrating-removebg-preview.png')} style={styles.doneChar} />
-          <Text style={styles.doneTitle}>MashaAllah!</Text>
-          <Text style={styles.doneSub}>You completed today's reading. A little every day — and you finish the Quran.</Text>
+          <Text style={styles.doneTitle}>{t('rs.done')}</Text>
+          <Text style={styles.doneSub}>{t('rs.doneSub')}</Text>
           <View style={styles.statsRow}>
             <View style={styles.statCard}>
               <Flame size={20} color="#FF6B35" fill="#FF6B35" />
               <Text style={styles.statValue}>{result?.streak ?? 0}</Text>
-              <Text style={styles.statLabel}>DAY STREAK</Text>
+              <Text style={styles.statLabel}>{t('rs.dayStreak')}</Text>
             </View>
             <View style={styles.statCard}>
               <Zap size={20} color={colors.primary} fill={colors.primary} />
               <Text style={styles.statValue}>+{result?.xp ?? 10}</Text>
-              <Text style={styles.statLabel}>XP EARNED</Text>
+              <Text style={styles.statLabel}>{t('rs.xpEarned')}</Text>
             </View>
           </View>
           <Pressable style={styles.btnPrimary} onPress={() => { triggerHaptic(hapticsEnabled, 'light'); navigation.navigate('Home'); }}>
-            <Text style={styles.btnPrimaryText}>Back to Home</Text>
+            <Text style={styles.btnPrimaryText}>{t('rs.backHome')}</Text>
           </Pressable>
           <Pressable style={styles.btnGhost} onPress={() => { triggerHaptic(hapticsEnabled, 'light'); load(); }}>
-            <Text style={styles.btnGhostText}>Read another session</Text>
+            <Text style={styles.btnGhostText}>{t('rs.another')}</Text>
           </Pressable>
         </View>
       </SafeAreaView>
@@ -144,7 +144,7 @@ export default function ReadingSessionScreen() {
         <Pressable onPress={() => navigation.navigate('Home')} hitSlop={12} style={styles.closeBtn}>
           <X size={22} color={colors.textMuted} />
         </Pressable>
-        <Text style={styles.headerTitle}>Daily Reading</Text>
+        <Text style={styles.headerTitle}>{t('rs.header')}</Text>
       </View>
       <QuranReadingSession
         surahName={surahName}

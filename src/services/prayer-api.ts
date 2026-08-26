@@ -253,6 +253,8 @@ export const MAKRUH_SUNSET_MIN = 15;
 export interface MakruhWindow {
   start: Date;
   end: Date;
+  /** Which period this is — the UI translates from this, not from `reason`. */
+  key: 'sunrise' | 'zenith' | 'sunset';
   /** Short reason, e.g. "sunrise" — suitable for "Avoid … (sunrise)". */
   reason: string;
   /** Sentence form for when the user is currently inside the window. */
@@ -277,6 +279,7 @@ export function makruhForPrayer(
     return {
       start: fajr.end, // Fajr's window ends at sunrise
       end: new Date(fajr.end.getTime() + MAKRUH_SUNRISE_MIN * 60000),
+      key: 'sunrise',
       reason: 'sunrise',
       nowLabel: 'Prayer is discouraged until the sun has risen',
     };
@@ -288,6 +291,7 @@ export function makruhForPrayer(
     return {
       start: new Date(dhuhr.start.getTime() - MAKRUH_ZENITH_MIN * 60000),
       end: dhuhr.start,
+      key: 'zenith',
       reason: 'midday sun',
       nowLabel: 'Prayer is discouraged until Dhuhr begins',
     };
@@ -299,6 +303,7 @@ export function makruhForPrayer(
     return {
       start: new Date(asr.end.getTime() - MAKRUH_SUNSET_MIN * 60000),
       end: asr.end, // Asr's window ends at Maghrib
+      key: 'sunset',
       reason: 'sunset',
       nowLabel: 'Prayer is discouraged until the sun has set',
     };

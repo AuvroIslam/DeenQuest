@@ -11,7 +11,7 @@ import { POLICY_UPDATED, PRIVACY_POLICY, PRIVACY_POLICY_URL } from '../lib/legal
 import { DEPTH, RADIUS, SHADOW, type AppColors } from '../theme';
 
 export default function PrivacyPolicyModal({ onClose }: { onClose: () => void }) {
-  const { colors } = useTheme();
+  const { colors, t } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
 
@@ -25,13 +25,13 @@ export default function PrivacyPolicyModal({ onClose }: { onClose: () => void })
           <View style={styles.header}>
             <View style={styles.headerLeft}>
               <ShieldCheck size={18} color={colors.primary} />
-              <Text style={styles.title}>Privacy Policy</Text>
+              <Text style={styles.title}>{t('policy.title')}</Text>
             </View>
             <Pressable onPress={onClose} hitSlop={8}>
               <X size={20} color={colors.textMuted} />
             </Pressable>
           </View>
-          <Text style={styles.updated}>Last updated {POLICY_UPDATED}</Text>
+          <Text style={styles.updated}>{t('policy.updated', { date: POLICY_UPDATED })}</Text>
 
           <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
             {PRIVACY_POLICY.map((section) => (
@@ -53,7 +53,7 @@ export default function PrivacyPolicyModal({ onClose }: { onClose: () => void })
               onPress={() => Linking.openURL(PRIVACY_POLICY_URL).catch(() => {})}
             >
               <ExternalLink size={14} color={colors.primary} />
-              <Text style={styles.linkText}>View this policy on the web</Text>
+              <Text style={styles.linkText}>{t('policy.web')}</Text>
             </Pressable>
           </ScrollView>
         </Pressable>

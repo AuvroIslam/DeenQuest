@@ -15,12 +15,13 @@ import { getSurahList } from '../services/quran-api';
 import {
   buildPrayerWindows, currentMakruh, formatRemaining, getActivePrayer, getNextPrayer, NextPrayer, to12h,
 } from '../services/prayer-api';
+import { upper } from '../lib/i18n';
 import { QuranProgress } from '../types';
 import { DEPTH, RADIUS, SHADOW, type AppColors } from '../theme';
 
 export default function HomeScreen() {
   const { uid, user } = useAuth();
-  const { colors, isDark, hapticsEnabled } = useTheme();
+  const { colors, isDark, hapticsEnabled, t, pn, lang } = useTheme();
   const navigation = useNavigation<any>();
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
@@ -97,17 +98,18 @@ export default function HomeScreen() {
   
   // The three makruh periods are defined once in prayer-api so this card and
   // the Salah list can never disagree about them.
-  const isDiscouragedTime = useMemo(
-    () => currentMakruh(windowsRef.current, now)?.nowLabel ?? null,
-    [now],
-  );
+  const makruhNow = useMemo(() => currentMakruh(windowsRef.current, now), [now]);
+  const isDiscouragedTime = makruhNow
+    ? t(makruhNow.key === 'sunrise' ? 'makruh.nowSunrise'
+      : makruhNow.key === 'zenith' ? 'makruh.nowZenith' : 'makruh.nowSunset')
+    : null;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {/* Greeting */}
         <View style={styles.greeting}>
-          <Text style={styles.greetingSub}>Assalamu Alaikum</Text>
+          <Text style={styles.greetingSub}>{t('home.salaam')}</Text>
           <Text style={styles.greetingName}>{displayName} ✦</Text>
         </View>
 
@@ -116,15 +118,15 @@ export default function HomeScreen() {
           <View style={styles.statCol}>
             <View style={styles.flameCircle}><Flame size={20} color="#FF6B35" fill="#FF6B35" /></View>
             <View>
-              <Text style={styles.statLabel}>STREAK</Text>
-              <Text style={styles.statValue}>{streak} <Text style={styles.statUnit}>days</Text></Text>
+              <Text style={styles.statLabel}>{t('home.streak')}</Text>
+              <Text style={styles.statValue}>{streak} <Text style={styles.statUnit}>{t('common.days')}</Text></Text>
             </View>
           </View>
           <View style={styles.vDivider} />
           <View style={styles.statCol}>
             <View style={styles.zapCircle}><Zap size={20} color={colors.primary} fill={colors.primary} /></View>
             <View>
-              <Text style={styles.statLabel}>XP</Text>
+              <Text style={styles.statLabel}>{t('home.xp')}</Text>
               <Text style={[styles.statValue, { color: colors.primaryDark }]}>{xp}</Text>
             </View>
           </View>
@@ -140,20 +142,24 @@ export default function HomeScreen() {
             <View style={styles.readingBadge}>
               <BookOpen size={11} color={colors.primary} />
               <Text style={styles.readingBadgeText}>
-                {doneToday ? `${sessionsToday} session${sessionsToday === 1 ? '' : 's'} today` : 'Quran Finish'}
+                {doneToday
+                  ? (sessionsToday === 1 ? t('home.sessionOne') : t('home.sessionMany', { n: sessionsToday }))
+                  : t('home.quranFinish')}
               </Text>
             </View>
             <View style={styles.readingRow}>
               <Image source={require('../../elementsApp/reading-removebg-preview.png')} style={styles.readingChar} />
               <View style={styles.readingText}>
-                <Text style={styles.readingTitle}>{doneToday ? 'Read a little more?' : "Today's Reading"}</Text>
+                <Text style={styles.readingTitle}>{doneToday ? t('home.readMore') : t('home.todaysReading')}</Text>
                 <Text style={styles.readingSub}>
-                  {doneToday ? 'You already read today — keep the momentum going.' : 'A few ayahs a day — finish the whole Quran.'}
+                  {doneToday ? t('home.readMoreSub') : t('home.readingSub')}
                 </Text>
                 {progress && (
                   <View style={styles.progressPill}>
                     <BookOpen size={11} color={colors.primary} />
-                    <Text style={styles.progressPillText}>{surahName} · Ayah {progress.ayahNumber}</Text>
+                    <Text style={styles.progressPillText}>
+                      {surahName} · {t('home.ayah', { n: progress.ayahNumber })}
+                    </Text>
                   </View>
                 )}
               </View>
@@ -164,7 +170,7 @@ export default function HomeScreen() {
               onPress={() => { triggerHaptic(hapticsEnabled, 'medium'); navigation.navigate('Reading'); }}
               style={[styles.readingBtn, DEPTH.button, ctaPressed && DEPTH.buttonPressed]}
             >
-              <Text style={styles.readingBtnText}>{doneToday ? 'Keep Going' : 'Begin Now'}</Text>
+              <Text style={styles.readingBtnText}>{doneToday ? t('home.keepGoing') : t('home.beginNow')}</Text>
             </Pressable>
           </View>
         </ImageBackground>
@@ -176,27 +182,29 @@ export default function HomeScreen() {
               {/* Inside a window, the deadline is what matters — how long is
                   left to pray, not when it opened. So the end time leads and
                   the start is demoted to a caption. */}
-              <Text style={styles.prayerLabel}>{active.name.toUpperCase()} ENDS AT</Text>
+              <Text style={styles.prayerLabel}>
+                {t('home.endsAt', { name: upper(lang, pn(active.name)) })}
+              </Text>
               <Text style={styles.prayerTimeHero}>
                 {to12h(active.end.toTimeString().slice(0, 5))}
               </Text>
               <View style={styles.prayerRemain}>
                 <Clock size={14} color={colors.primary} />
-                <Text style={styles.prayerRemainTextActive}>{activeRemaining} remaining</Text>
+                <Text style={styles.prayerRemainTextActive}>{t('home.remaining', { time: activeRemaining })}</Text>
               </View>
-              <Text style={styles.prayerTimeSub}>Started {to12h(active.time)}</Text>
+              <Text style={styles.prayerTimeSub}>{t('home.started', { time: to12h(active.time) })}</Text>
               {isDiscouragedTime && (
                 <Text style={styles.prayerWarning}>{isDiscouragedTime}</Text>
               )}
             </View>
           ) : next ? (
             <View style={{ flex: 1 }}>
-              <Text style={styles.prayerLabel}>NEXT PRAYER</Text>
-              <Text style={styles.prayerName}>{next.name}</Text>
+              <Text style={styles.prayerLabel}>{t('home.nextPrayer')}</Text>
+              <Text style={styles.prayerName}>{pn(next.name)}</Text>
               <Text style={styles.prayerTimeHero}>{to12h(next.time)}</Text>
               <View style={styles.prayerRemain}>
                 <Clock size={14} color={colors.textMuted} />
-                <Text style={styles.prayerRemainText}>in {remaining}</Text>
+                <Text style={styles.prayerRemainText}>{t('home.in', { time: remaining })}</Text>
               </View>
               {isDiscouragedTime && (
                 <Text style={styles.prayerWarning}>{isDiscouragedTime}</Text>
@@ -204,10 +212,10 @@ export default function HomeScreen() {
             </View>
           ) : (
             <View style={{ flex: 1 }}>
-              <Text style={styles.prayerTimeHero}>Prayer Times</Text>
+              <Text style={styles.prayerTimeHero}>{t('home.prayerTimes')}</Text>
               <View style={styles.prayerRemain}>
                 <MapPin size={12} color={colors.textMuted} />
-                <Text style={styles.prayerRemainText}>Set your location to see salah times</Text>
+                <Text style={styles.prayerRemainText}>{t('home.setLocation')}</Text>
               </View>
             </View>
           )}

@@ -157,19 +157,20 @@ export function alarmEndFor(w: PrayerWindow): Date {
 }
 
 export interface AlarmOption extends PrayerAlarm {
-  label: string;
+  /** i18n key for the picker's label; the sheet fills in the numbers. */
+  labelKey: 'pa.afterStart' | 'pa.beforeEnd' | 'pa.lastChance';
+  /**
+   * What the label calls the end of the window. Naming the actual anchor is
+   * what lets the picker drop its explanations: Asr's end is where prayer
+   * becomes forbidden, Isha's is the preferred deadline.
+   */
+  endKey?: 'pa.endAsr' | 'pa.endIsha' | 'pa.endOther';
 }
 
-/**
- * What the end of the window is called on the label.
- *
- * Naming the actual anchor is what lets the picker drop its explanations: Asr's
- * end is where prayer becomes forbidden, Isha's is the preferred deadline.
- */
-function endPhrase(name: PrayerName): string {
-  if (name === 'Asr') return 'forbidden time';
-  if (name === 'Isha') return 'Isha preferred time';
-  return `${name} ends`;
+function endKeyFor(name: PrayerName): AlarmOption['endKey'] {
+  if (name === 'Asr') return 'pa.endAsr';
+  if (name === 'Isha') return 'pa.endIsha';
+  return 'pa.endOther';
 }
 
 /**
@@ -180,14 +181,15 @@ function endPhrase(name: PrayerName): string {
  * is the alarm that catches them before the window really closes.
  */
 export function alarmOptionsFor(name: PrayerName): AlarmOption[] {
+  const endKey = endKeyFor(name);
   const options: AlarmOption[] = [
-    { anchor: 'start', minutes: 15, label: `15 min after ${name} starts` },
-    { anchor: 'start', minutes: 30, label: `30 min after ${name} starts` },
-    { anchor: 'end', minutes: 30, label: `30 min before ${endPhrase(name)}` },
-    { anchor: 'end', minutes: 15, label: `15 min before ${endPhrase(name)}` },
+    { anchor: 'start', minutes: 15, labelKey: 'pa.afterStart' },
+    { anchor: 'start', minutes: 30, labelKey: 'pa.afterStart' },
+    { anchor: 'end', minutes: 30, labelKey: 'pa.beforeEnd', endKey },
+    { anchor: 'end', minutes: 15, labelKey: 'pa.beforeEnd', endKey },
   ];
   if (name === 'Isha') {
-    options.push({ anchor: 'last', minutes: 15, label: '15 min before Isha ends' });
+    options.push({ anchor: 'last', minutes: 15, labelKey: 'pa.lastChance' });
   }
   return options;
 }

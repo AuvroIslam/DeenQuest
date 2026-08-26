@@ -16,6 +16,7 @@ import {
   refreshReminders,
   type ReminderStatus,
 } from '../lib/salah-reminders';
+import { useTheme } from '../context/ThemeContext';
 import { RADIUS, type AppColors } from '../theme';
 
 function clock(ms: number): string {
@@ -27,10 +28,7 @@ function clock(ms: number): string {
   return `${h}:${String(m).padStart(2, '0')} ${p}`;
 }
 
-function whenLabel(ms: number): string {
-  const sameDay = new Date().toDateString() === new Date(ms).toDateString();
-  return `${sameDay ? 'today' : 'tomorrow'} at ${clock(ms)}`;
-}
+
 
 export default function SalahAlarmStatus({
   colors,
@@ -40,6 +38,7 @@ export default function SalahAlarmStatus({
   enabled: boolean;
 }) {
   const styles = React.useMemo(() => makeStyles(colors), [colors]);
+  const { t, pn } = useTheme();
   const [status, setStatus] = useState<ReminderStatus | null>(null);
   const [canNotify, setCanNotify] = useState(true);
   const [canAskNotify, setCanAskNotify] = useState(true);
@@ -81,7 +80,7 @@ export default function SalahAlarmStatus({
   if (!nativeRemindersAvailable() || !status) return null;
 
   if (!enabled) {
-    return <Text style={styles.hint}>You will not be notified when prayer times arrive.</Text>;
+    return <Text style={styles.hint}>{t('st.disabled')}</Text>;
   }
 
   // Ordered by severity: without notification access nothing shows at all,
@@ -92,9 +91,9 @@ export default function SalahAlarmStatus({
         styles={styles}
         colors={colors}
         icon={<TriangleAlert size={14} color={colors.error} />}
-        title="Notifications are turned off"
-        detail="Android will not show prayer reminders until you allow DeenQuest to send notifications."
-        action="Allow notifications"
+        title={t('st.notifOffTitle')}
+        detail={t('st.notifOffBody')}
+        action={t('st.allowNotif')}
         actionIcon={<Bell size={14} color={colors.primary} />}
         onPress={askNotify}
       />
@@ -107,9 +106,9 @@ export default function SalahAlarmStatus({
         styles={styles}
         colors={colors}
         icon={<TriangleAlert size={14} color={colors.error} />}
-        title="Reminders may arrive late"
-        detail="Prayer times change every day. Android needs permission to schedule exact alarms so reminders and your alarms arrive on time."
-        action="Allow exact alarms"
+        title={t('st.lateTitle')}
+        detail={t('st.lateBody')}
+        action={t('st.allowExact')}
         actionIcon={<TriangleAlert size={14} color={colors.primary} />}
         onPress={() => openExactAlarmSettings()}
       />
@@ -119,8 +118,15 @@ export default function SalahAlarmStatus({
   return (
     <Text style={styles.hint}>
       {status.armed && status.armedName
-        ? `Next: ${status.armedName} ${whenLabel(status.armedTime)}`
-        : 'Notifies at each prayer time, following them as they change.'}
+        ? t('st.nextIs', {
+          name: pn(status.armedName),
+          when: t(
+            new Date().toDateString() === new Date(status.armedTime).toDateString()
+              ? 'st.todayAt' : 'st.tomorrowAt',
+            { time: clock(status.armedTime) },
+          ),
+        })
+        : t('st.follows')}
     </Text>
   );
 }

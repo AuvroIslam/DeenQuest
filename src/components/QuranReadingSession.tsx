@@ -31,7 +31,7 @@ interface Props {
 
 export default function QuranReadingSession({ surahName, surahNumber, startAyah, ayahCount, onComplete }: Props) {
   const { uid } = useAuth();
-  const { colors, translationId, hapticsEnabled, reciteRate, setReciteRate } = useTheme();
+  const { colors, translationId, hapticsEnabled, reciteRate, setReciteRate, t } = useTheme();
   const [ayahs, setAyahs] = useState<AyahData[]>([]);
   const [bookmarked, setBookmarked] = useState<Record<string, boolean>>({});
   const [bmLoading, setBmLoading] = useState<Record<string, boolean>>({});
@@ -257,7 +257,7 @@ export default function QuranReadingSession({ surahName, surahNumber, startAyah,
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={styles.loadingText}>Loading Quran…</Text>
+        <Text style={styles.loadingText}>{t('rs.loading')}</Text>
       </View>
     );
   }
@@ -265,9 +265,9 @@ export default function QuranReadingSession({ surahName, surahNumber, startAyah,
   if (error) {
     return (
       <View style={styles.center}>
-        <Text style={styles.errorText}>Could not load ayahs. Check your connection.</Text>
+        <Text style={styles.errorText}>{t('rs.failed')}</Text>
         <Pressable onPress={fetchAyahs} style={styles.retryBtn}>
-          <Text style={styles.retryText}>Try again</Text>
+          <Text style={styles.retryText}>{t('common.tryAgain')}</Text>
         </Pressable>
       </View>
     );
@@ -277,16 +277,16 @@ export default function QuranReadingSession({ surahName, surahNumber, startAyah,
     <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
       <View style={styles.titleRow}>
         <View style={styles.titleBlock}>
-          <Text style={styles.title}>Today's Reading</Text>
+          <Text style={styles.title}>{t('rs.title')}</Text>
           <Text style={styles.sub} numberOfLines={1}>
-            {surahName} · Ayahs {startAyah}–{startAyah + ayahs.length - 1}
+            {t('rs.range', { surah: surahName, from: startAyah, to: startAyah + ayahs.length - 1 })}
           </Text>
         </View>
         <View style={styles.headerControls}>
           <Pressable
             onPress={cycleRate}
             style={[styles.rateBtn, reciteRate !== 1 && styles.rateBtnOn]}
-            accessibilityLabel={`Recitation speed ${formatRate(reciteRate)}. Tap to change.`}
+            accessibilityLabel={t('quran.speedA11y', { rate: formatRate(reciteRate) })}
           >
             <Text style={[styles.rateText, reciteRate !== 1 && styles.rateTextOn]}>
               {formatRate(reciteRate)}
@@ -338,7 +338,7 @@ export default function QuranReadingSession({ surahName, surahNumber, startAyah,
 
             {!ayah.read && (
               <Pressable onPress={() => { triggerHaptic(hapticsEnabled, 'tick'); markRead(index); }} style={styles.markReadBtn}>
-                <Text style={styles.markReadText}>Mark as read</Text>
+                <Text style={styles.markReadText}>{t('rs.markRead')}</Text>
               </Pressable>
             )}
           </View>
@@ -351,7 +351,7 @@ export default function QuranReadingSession({ surahName, surahNumber, startAyah,
         onPressOut={() => setCompletePressed(false)}
         style={[styles.completeBtn, !allRead && styles.completeBtnDim, completePressed && DEPTH.buttonPressed]}
       >
-        <Text style={styles.completeBtnText}>Complete Session</Text>
+        <Text style={styles.completeBtnText}>{t('rs.complete')}</Text>
       </Pressable>
 
       {bmModalVerse && uid && (

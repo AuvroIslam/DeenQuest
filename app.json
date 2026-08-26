@@ -2,7 +2,7 @@
   "expo": {
     "name": "DeenQuest",
     "slug": "deenquest-mobile",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "scheme": "deenquest",
     "icon": "./assets/icon.png",
@@ -34,7 +34,7 @@
         "android.permission.SCHEDULE_EXACT_ALARM"
       ],
       "googleServicesFile": "./google-services.json",
-      "versionCode": 1,
+      "versionCode": 2,
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
@@ -93,7 +93,7 @@
               "name": "AllSalah",
               "label": "DeenQuest — Prayer Times (Dark)",
               "minWidth": "250dp",
-              "minHeight": "120dp",
+              "minHeight": "145dp",
               "description": "All 5 prayer times and next-prayer countdown",
               "previewImage": "./assets/widget-preview-all.png",
               "targetCellWidth": 4,
@@ -105,7 +105,7 @@
               "name": "AllSalahLight",
               "label": "DeenQuest — Prayer Times (Light)",
               "minWidth": "250dp",
-              "minHeight": "120dp",
+              "minHeight": "145dp",
               "description": "All 5 prayer times and next-prayer countdown",
               "previewImage": "./assets/widget-preview-all-light.png",
               "targetCellWidth": 4,
