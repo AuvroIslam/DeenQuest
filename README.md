@@ -38,30 +38,43 @@
 
 ---
 
-## Screens
+## Screenshots
 
-<table>
-  <tr>
-    <td width="33%"><img src="GithubImages/screenshot-1.png" alt="Quran Finish"></td>
-    <td width="33%"><img src="GithubImages/screenshot-2.png" alt="Pick your pace"></td>
-    <td width="33%"><img src="GithubImages/screenshot-3.png" alt="Daily reading"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub><b>Quran Finish</b> — streak, XP, today's session</sub></td>
-    <td align="center"><sub><b>Your pace</b> — 5, 10 or 15 minutes a day</sub></td>
-    <td align="center"><sub><b>Daily reading</b> — read and listen, ayah by ayah</sub></td>
-  </tr>
-  <tr>
-    <td><img src="GithubImages/screenshot-4.png" alt="Quran reader"></td>
-    <td><img src="GithubImages/screenshot-5.png" alt="Salah"></td>
-    <td><img src="GithubImages/screenshot-6.png" alt="Widgets"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub><b>Quran reader</b> — Arabic, meaning, pronunciation</sub></td>
-    <td align="center"><sub><b>Salah</b> — times, windows, live countdown</sub></td>
-    <td align="center"><sub><b>Widgets</b> — prayer times without opening the app</sub></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="GithubImages/screenshot-1.png" width="260" />
+  <img src="GithubImages/screenshot-2.png" width="260" />
+  <img src="GithubImages/screenshot-3.png" width="260" />
+</p>
+<p align="center">
+  <img src="GithubImages/screenshot-4.png" width="260" />
+  <img src="GithubImages/screenshot-5.png" width="260" />
+  <img src="GithubImages/screenshot-6.png" width="260" />
+</p>
+
+---
+
+## Walkthrough
+
+<p align="center">
+  <img src="GithubImages/Reading1_dailyQuranReadinglisteningSession.png" width="90%" />
+</p>
+
+- The daily session — Arabic, pronunciation and meaning on every ayah.
+- Tap play on any ayah, or let the whole session recite straight through.
+- Mark as read to advance; the session closes itself when you reach the end.
+
+<p align="center">
+  <img src="GithubImages/maintainStreak.png" width="90%" />
+</p>
+
+- Finish the session and the day is banked: XP earned, streak incremented.
+- Come back tomorrow and it picks up on the next ayah, not the first.
+
+<p align="center">
+  <img src="GithubImages/DarkMode.png" width="90%" />
+</p>
+
+- Light and dark theme throughout, switched in Profile → Settings.
 
 ---
 
