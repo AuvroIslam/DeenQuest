@@ -23,6 +23,7 @@
 - Weeks later the app is still sitting on the first page.
 - Most Quran apps answer this with *more* — more tabs, more modes, more setup.
 - More features do not build a habit. A short, repeatable session does.
+- So DeenQuest was rebuilt down to three things and nothing else.
 
 ---
 
@@ -30,11 +31,13 @@
 
 <img src="GithubImages/feature-graphic-2.png" alt="Five minutes a day. The whole Quran.">
 
-- **One session a day**, sized in minutes, not chapters.
+- **One session a day**, sized in minutes rather than chapters.
 - **Your place is saved**, so tomorrow starts exactly where you stopped.
 - **A streak and XP** give the habit something to hold onto.
+- **Prayer times live in the same app**, so there is one thing to open, not two.
 - **Three features only.** Learning mode, mood engine, AI/Dawah, community and
   the Quran.com login were all cut from the hackathon build.
+- Everything below is what survived that cut.
 
 ---
 
@@ -53,31 +56,6 @@
 
 ---
 
-## Walkthrough
-
-<p align="center">
-  <img src="GithubImages/Reading1_dailyQuranReadinglisteningSession.png" width="90%" />
-</p>
-
-- The daily session — Arabic, pronunciation and meaning on every ayah.
-- Tap play on any ayah, or let the whole session recite straight through.
-- Mark as read to advance; the session closes itself when you reach the end.
-
-<p align="center">
-  <img src="GithubImages/maintainStreak.png" width="90%" />
-</p>
-
-- Finish the session and the day is banked: XP earned, streak incremented.
-- Come back tomorrow and it picks up on the next ayah, not the first.
-
-<p align="center">
-  <img src="GithubImages/DarkMode.png" width="90%" />
-</p>
-
-- Light and dark theme throughout, switched in Profile → Settings.
-
----
-
 ## The three features
 
 | | What it does |
@@ -86,7 +64,35 @@
 | **Quran Reader** | All 114 surahs: Arabic (Uthmani), translation (*meaning*), transliteration (*pronunciation*), per-ayah recitation. Bookmark any ayah into named collections. |
 | **Salah** | Prayer times for your location — each prayer's start, end and live countdown. Adhan notifications, per-prayer alarms, and Android home-screen widgets. |
 
-Across all three: light and dark theme, English and বাংলা, and haptics.
+---
+
+## The daily session
+
+<p align="center">
+  <img src="GithubImages/Reading1_dailyQuranReadinglisteningSession.png" width="90%" />
+</p>
+
+- Every ayah arrives three ways at once: Arabic, pronunciation, and meaning.
+- Tap play on a single ayah, or let the session recite straight through.
+- Audio buffers one ayah ahead, so there is no download gap between verses.
+- `staysActiveInBackground` keeps the recitation going when you leave the app.
+- Mark as read to advance; the session closes itself at the last ayah.
+- All of it runs through `src/lib/quran-audio.ts`, the single owner of `expo-av`.
+
+---
+
+## Keeping the streak
+
+<p align="center">
+  <img src="GithubImages/maintainStreak.png" width="90%" />
+</p>
+
+- Finishing a session banks the day: +10 XP, and the streak ticks up.
+- Miss a day and the streak resets — the progress through the Quran never does.
+- Tomorrow opens on the next ayah, not back at Al-Faatiha.
+- Progress lives in `users/{uid}.quranProgress` as `{ surahNumber, ayahNumber }`.
+- Streak, XP and last-session date sit on the same document.
+- One session a day is the whole design; there is nothing to grind.
 
 ---
 
@@ -102,10 +108,6 @@ Across all three: light and dark theme, English and বাংলা, and haptics
 | Prayer times | Aladhan (`api.aladhan.com`) |
 | Auth, progress, streak, bookmarks | Firebase (Auth + Firestore) |
 | Prayer location, settings, cached timings | AsyncStorage (also read by the widget task) |
-
-- Audio goes through `src/lib/quran-audio.ts` — the single owner of `expo-av`.
-- It buffers one ayah ahead, so there is no download gap between verses.
-- `staysActiveInBackground` keeps recitation running when you leave the app.
 
 ---
 
@@ -128,13 +130,17 @@ Built with [`react-native-android-widget`](https://github.com/sAleksovski/react-
 
 ---
 
-## Languages
+## Theme and language
 
-- English and বাংলা, switched in Profile → Settings → Language.
-- `src/lib/i18n.ts` is one flat `screen.thing` dictionary.
-- English is the source of truth; `BN` is typed `Record<StringKey, string>`, so a key
-  added without a Bangla counterpart fails `tsc` instead of leaking English into a
-  Bangla screen.
+<p align="center">
+  <img src="GithubImages/DarkMode.png" width="90%" />
+</p>
+
+- Light and dark theme throughout, switched in Profile → Settings.
+- English and বাংলা, switched in the same place.
+- `src/lib/i18n.ts` is one flat `screen.thing` dictionary, English as the source of truth.
+- `BN` is typed `Record<StringKey, string>`, so a key added without a Bangla counterpart
+  fails `tsc` instead of leaking English into a Bangla screen.
 - Picking Bangla also moves the Quran translation to `bn.bengali`.
 - Not translated on purpose: surah names, ayah translations, the Hijri date
   (API-supplied), and the privacy policy. Digits stay Latin.
@@ -165,8 +171,10 @@ npm test             # jest
 Store builds:
 
 ```bash
-npx eas build --profile preview --platform android      # internal APK
-npx eas build --profile production --platform android   # store build
+npx eas build --profile production --platform android    # via EAS
+
+cd android && ./gradlew bundleRelease                     # or locally
+# → app/build/outputs/bundle/release/app-release.aab
 ```
 
 Firebase config lives in `.env` — copy `.env.example`, or take the values from
@@ -237,3 +245,14 @@ src/
 | Native | `react-native-android-widget` · `expo-location` · `expo-notifications` · `expo-av` |
 
 Validated green: `tsc --noEmit`, `jest`, `expo-doctor`, `expo prebuild` (Android).
+
+---
+
+<p align="center">
+  <img src="GithubImages/ThankYou.png" width="90%" />
+</p>
+
+- Built by [Auvro Islam](https://github.com/AuvroIslam).
+- Quran text and translations from AlQuran Cloud, recitation from EveryAyah.
+- Prayer times from Aladhan.
+- May it be of some benefit — and may He accept it from you.
