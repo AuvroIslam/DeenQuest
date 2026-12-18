@@ -16,7 +16,7 @@
 
 ## The problem
 
-<img src="GithubImages/v2/problem.png" alt="We start the Quran. Then life gets busy.">
+<img src="GithubImages/v2/slide-problem.png" alt="We start the Quran. Then life gets busy.">
 
 - We open the Quran full of intention, and mean to keep going.
 - Work, class and the day quietly take over.
@@ -29,7 +29,7 @@
 
 ## The answer
 
-<img src="GithubImages/v2/answer.png" alt="A few minutes a day. The whole Quran.">
+<img src="GithubImages/v2/slide-answer.png" alt="A few minutes a day. The whole Quran.">
 
 - **One session a day**, sized in minutes rather than chapters.
 - **Your place is saved**, so tomorrow starts exactly where you stopped.
@@ -72,7 +72,7 @@
 
 ## The Feed
 
-<img src="GithubImages/v2/feed.png" alt="Stories that stop the scroll.">
+<img src="GithubImages/v2/slide-feed.png" alt="Stories that stop the scroll.">
 
 - Reels-style: one story card per screen, the next one only appears as you swipe.
 - Each card is an illustration, a hook title and a micro story; *Read full story* opens the article.
@@ -143,7 +143,7 @@ Built with [`react-native-android-widget`](https://github.com/sAleksovski/react-
 
 ## Theme and language
 
-<img src="GithubImages/v2/languages.png" alt="In your language, stories too.">
+<img src="GithubImages/v2/slide-languages.png" alt="In your language, stories too.">
 
 - Light and dark theme throughout, switched in Profile → Settings.
 - Seven languages: English, বাংলা, हिन्दी, اردو, Bahasa Indonesia, العربية, فارسی.
