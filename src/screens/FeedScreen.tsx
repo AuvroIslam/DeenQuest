@@ -5,7 +5,6 @@
 //
 // Content is bundled from the story desk by scripts/build-feed.mjs.
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -18,6 +17,7 @@ import {
   Share,
   StyleSheet,
   Text,
+  TextInput,
   View,
   useWindowDimensions,
   type LayoutChangeEvent,
@@ -26,7 +26,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { useTheme } from '../context/ThemeContext';
-import { imageFor, prefetchAround, textFor, useFeedStories, type FeedStory } from '../lib/feed';
+import {
+  imageFor, LIKED_KEY, loadIdSet, markSeen, prefetchAround, SAVED_KEY, searchStories, SEEN_KEY, textFor,
+  useFeedStories, useIdSet, type FeedStory,
+} from '../lib/feed';
 import type { StringKey } from '../lib/i18n';
 import { type AppColors, FONTS, fontsFor, RADIUS } from '../theme';
 
@@ -38,33 +41,13 @@ const PILLAR_KEY: Record<string, StringKey> = {
   why: 'feed.pillar.why',
 };
 
-const LIKED_KEY = '@deenquest/feed_liked';
-const SAVED_KEY = '@deenquest/feed_saved';
-
-/** A set of story ids kept in AsyncStorage (likes, saves). */
-function useIdSet(key: string) {
-  const [ids, setIds] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    AsyncStorage.getItem(key)
-      .then((raw) => raw && setIds(new Set(JSON.parse(raw) as string[])))
-      .catch(() => {});
-  }, [key]);
-  const toggle = useCallback(
-    (id: string) =>
-      setIds((prev) => {
-        const next = new Set(prev);
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
-        AsyncStorage.setItem(key, JSON.stringify([...next])).catch(() => {});
-        return next;
-      }),
-    [key],
-  );
-  return [ids, toggle] as const;
-}
-
 const PAGE_X = 16;
 const PAGE_Y = 14;
+
+/** The last page of the Feed: everything unseen has been seen. */
+const END_ID = '__end';
+type FeedItem = FeedStory | { id: typeof END_ID };
+const isEnd = (item: FeedItem): item is { id: typeof END_ID } => item.id === END_ID;
 
 export default function FeedScreen() {
   const { colors, lang, t, hapticsEnabled } = useTheme();
@@ -74,15 +57,35 @@ export default function FeedScreen() {
   const latin = useMemo(() => makeStyles(colors, lang, 'en'), [colors, lang]);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [open, setOpen] = useState<FeedStory | null>(null);
+  const [searching, setSearching] = useState(false);
   const [liked, toggleLiked] = useIdSet(LIKED_KEY);
   const [saved, toggleSaved] = useIdSet(SAVED_KEY);
   const stories = useFeedStories();
+
+  // Stories seen before this visit, read once. The list is built from this
+  // snapshot, so it never reshuffles while the reader is scrolling; stories
+  // seen now are recorded and drop out next time.
+  const [seenBefore, setSeenBefore] = useState<Set<string> | null>(null);
+  const [showSeen, setShowSeen] = useState(false);
+  useEffect(() => {
+    loadIdSet(SEEN_KEY).then(setSeenBefore);
+  }, []);
+  const items = useMemo<FeedItem[]>(() => {
+    const seen = seenBefore ?? new Set<string>();
+    const unseen = stories.filter((s) => !seen.has(s.id));
+    const again = showSeen ? stories.filter((s) => seen.has(s.id)) : [];
+    return [...unseen, ...again, { id: END_ID }];
+  }, [stories, seenBefore, showSeen]);
+  const seenCount = seenBefore?.size ?? 0;
+
+  const [index, setIndex] = useState(0);
   const onViewable = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
     const first = viewableItems[0];
     if (first?.index != null) setIndex(first.index);
+    const item = first?.item as FeedItem | undefined;
+    if (item && !isEnd(item)) markSeen(item.id);
   }).current;
-  const [index, setIndex] = useState(0);
-  useEffect(() => prefetchAround(stories, index), [stories, index]);
+  useEffect(() => prefetchAround(items.filter((i): i is FeedStory => !isEnd(i)), index), [items, index]);
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
@@ -106,7 +109,29 @@ export default function FeedScreen() {
   const imageH = Math.round(Math.min(cardW * (2 / 3), box.h * 0.42));
 
   const renderItem = useCallback(
-    ({ item, index }: { item: FeedStory; index: number }) => {
+    ({ item, index }: { item: FeedItem; index: number }) => {
+      if (isEnd(item)) {
+        return (
+          <View style={[styles.page, { height: box.h }]}>
+            <View style={styles.endCard}>
+              <Text style={styles.endTitle}>{t('feed.caughtUpTitle')}</Text>
+              <Text style={styles.endBody}>{t('feed.caughtUpBody')}</Text>
+              {!showSeen && seenCount > 0 && (
+                <Pressable
+                  onPress={() => {
+                    tap();
+                    setShowSeen(true);
+                  }}
+                  style={({ pressed }) => [styles.endBtn, pressed && { opacity: 0.85 }]}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.endBtnText}>{t('feed.readAgain')}</Text>
+                </Pressable>
+              )}
+            </View>
+          </View>
+        );
+      }
       const { text, translated } = textFor(item, lang);
       const st = translated ? styles : latin;
       const isLiked = liked.has(item.id);
@@ -148,6 +173,7 @@ export default function FeedScreen() {
                   }}
                   hitSlop={10}
                   accessibilityRole="button"
+                  accessibilityLabel={t('feed.save')}
                   accessibilityState={{ selected: isSaved }}
                 >
                   <SaveGlyph color={isSaved ? colors.primary : colors.textSub} filled={isSaved} />
@@ -173,21 +199,35 @@ export default function FeedScreen() {
         </View>
       );
     },
-    [styles, latin, lang, box.h, cardW, imageH, liked, saved, t, tap, toggleLiked, toggleSaved, share, colors],
+    [styles, latin, lang, box.h, cardW, imageH, liked, saved, t, tap, toggleLiked, toggleSaved, share, colors, showSeen, seenCount],
   );
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
-      <Text style={styles.screenTitle}>{t('tab.feed')}</Text>
+      <View style={styles.header}>
+        <Text style={styles.screenTitle}>{t('tab.feed')}</Text>
+        <Pressable
+          onPress={() => {
+            tap();
+            setSearching(true);
+          }}
+          style={({ pressed }) => [styles.searchBtn, pressed && { opacity: 0.8 }]}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={t('feed.search')}
+        >
+          <SearchGlyph color={colors.text} />
+        </Pressable>
+      </View>
       <View style={styles.flex} onLayout={onLayout}>
-        {box.h > 0 && (
+        {box.h > 0 && seenBefore && (
           <FlatList
-            data={stories}
+            data={items}
             onViewableItemsChanged={onViewable}
             viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
             keyExtractor={(s) => s.id}
             renderItem={renderItem}
-            extraData={[liked, saved]}
+            extraData={[liked, saved, showSeen]}
             pagingEnabled
             decelerationRate="fast"
             showsVerticalScrollIndicator={false}
@@ -198,8 +238,99 @@ export default function FeedScreen() {
           />
         )}
       </View>
-      <StoryArticle story={open} onClose={() => setOpen(null)} />
+      <StorySearch
+        visible={searching}
+        stories={stories}
+        onClose={() => setSearching(false)}
+        onOpen={(s) => {
+          setSearching(false);
+          setOpen(s);
+        }}
+      />
+      <StoryArticle
+        story={open}
+        onClose={() => setOpen(null)}
+        saved={!!open && saved.has(open.id)}
+        onToggleSave={() => open && toggleSaved(open.id)}
+      />
     </View>
+  );
+}
+
+/** Full-screen search over every story's title and text, in the reader's language and English. */
+function StorySearch({
+  visible,
+  stories,
+  onClose,
+  onOpen,
+}: {
+  visible: boolean;
+  stories: FeedStory[];
+  onClose: () => void;
+  onOpen: (s: FeedStory) => void;
+}) {
+  const { colors, lang, t } = useTheme();
+  const insets = useSafeAreaInsets();
+  const styles = useMemo(() => makeStyles(colors, lang, lang), [colors, lang]);
+  const [query, setQuery] = useState('');
+  const results = useMemo(() => searchStories(stories, query, lang), [stories, query, lang]);
+  useEffect(() => {
+    if (!visible) setQuery('');
+  }, [visible]);
+  return (
+    <Modal visible={visible} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
+        <View style={styles.searchBar}>
+          <SearchGlyph color={colors.textMuted} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t('feed.searchPlaceholder')}
+            placeholderTextColor={colors.textMuted}
+            style={styles.searchInput}
+            autoFocus
+            returnKeyType="search"
+          />
+          <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('feed.close')}>
+            <Text style={styles.searchCancel}>{t('common.cancel')}</Text>
+          </Pressable>
+        </View>
+        <FlatList
+          data={results}
+          keyExtractor={(s) => s.id}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 24 }}
+          ListEmptyComponent={<Text style={styles.searchEmpty}>{t('feed.noResults')}</Text>}
+          renderItem={({ item }) => <StoryRow story={item} onPress={() => onOpen(item)} />}
+        />
+      </View>
+    </Modal>
+  );
+}
+
+/** One story as a list row: thumbnail, pillar and title. Used by search and Profile. */
+export function StoryRow({ story, onPress }: { story: FeedStory; onPress: () => void }) {
+  const { colors, lang, t } = useTheme();
+  const { text, translated } = textFor(story, lang);
+  const styles = useMemo(() => makeStyles(colors, lang, translated ? lang : 'en'), [colors, lang, translated]);
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+      <Image source={imageFor(story)} style={styles.rowImage} resizeMode="cover" />
+      <View style={styles.flex}>
+        <Text style={styles.rowKicker}>{t(PILLAR_KEY[story.pillar] ?? 'feed.pillar.quran')}</Text>
+        <Text style={styles.rowTitle} numberOfLines={2}>
+          {text.title}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+function SearchGlyph({ color }: { color: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24">
+      <Path d="M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13ZM15.3 15.3 20 20" stroke={color} strokeWidth={2.1} strokeLinecap="round" fill="none" />
+    </Svg>
   );
 }
 
@@ -231,8 +362,18 @@ function SaveGlyph({ color, filled }: { color: string; filled: boolean }) {
   );
 }
 
-/** The full story, opened over the feed. */
-function StoryArticle({ story, onClose }: { story: FeedStory | null; onClose: () => void }) {
+/** The full story, opened over the feed (and from search and Profile). */
+export function StoryArticle({
+  story,
+  onClose,
+  saved,
+  onToggleSave,
+}: {
+  story: FeedStory | null;
+  onClose: () => void;
+  saved?: boolean;
+  onToggleSave?: () => void;
+}) {
   const { colors, lang, t } = useTheme();
   const { width: winW } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -295,6 +436,18 @@ function StoryArticle({ story, onClose }: { story: FeedStory | null; onClose: ()
               <Path d="M6 6l12 12M18 6 6 18" stroke="#FBF7EC" strokeWidth={2.6} strokeLinecap="round" />
             </Svg>
           </Pressable>
+          {onToggleSave && (
+            <Pressable
+              onPress={onToggleSave}
+              style={[styles.closeBtn, styles.saveBtn, { top: insets.top + 10 }]}
+              accessibilityRole="button"
+              accessibilityLabel={t('feed.save')}
+              accessibilityState={{ selected: !!saved }}
+              hitSlop={10}
+            >
+              <SaveGlyph color="#FBF7EC" filled={!!saved} />
+            </Pressable>
+          )}
         </View>
       )}
     </Modal>
@@ -324,7 +477,23 @@ function makeStyles(colors: AppColors, lang: string, storyLang: string = 'en') {
   return StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.bg },
     flex: { flex: 1 },
-    screenTitle: { fontFamily: f.display, fontSize: 30, lineHeight: 36, color: colors.text, paddingHorizontal: 20, paddingTop: 8 },
+    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 8 },
+    screenTitle: { fontFamily: f.display, fontSize: 30, lineHeight: 36, color: colors.text },
+    searchBtn: { width: 44, height: 44, borderRadius: RADIUS.full, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
+    endCard: { backgroundColor: colors.surface, borderRadius: RADIUS.xl, padding: 28, alignItems: 'center', gap: 12 },
+    endTitle: { fontFamily: f.display, fontSize: 26, lineHeight: 32, color: colors.text, textAlign: 'center' },
+    endBody: { fontFamily: f.body, fontSize: 16, lineHeight: 24, color: colors.textSub, textAlign: 'center' },
+    endBtn: { marginTop: 8, height: 48, paddingHorizontal: 24, borderRadius: RADIUS.full, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+    endBtnText: { fontFamily: f.bold, fontSize: 15, color: colors.onPrimary },
+    searchBar: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginBottom: 12, paddingHorizontal: 14, height: 50, borderRadius: RADIUS.full, backgroundColor: colors.surface },
+    searchInput: { flex: 1, fontFamily: f.body, fontSize: 16, color: colors.text, paddingVertical: 0 },
+    searchCancel: { fontFamily: f.semi, fontSize: 15, color: colors.primary },
+    searchEmpty: { fontFamily: f.body, fontSize: 15, color: colors.textMuted, textAlign: 'center', marginTop: 40 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 },
+    rowImage: { width: 64, height: 64, borderRadius: RADIUS.md, backgroundColor: colors.raised },
+    rowKicker: { fontFamily: f.semi, fontSize: 12, color: colors.primary, marginBottom: 2 },
+    rowTitle: { fontFamily: s.displayBold, fontSize: 16, lineHeight: 21, color: colors.text },
+    saveBtn: { left: undefined, right: 16 },
     page: { paddingHorizontal: PAGE_X, paddingVertical: PAGE_Y, justifyContent: 'center' },
     card: { backgroundColor: colors.surface, borderRadius: RADIUS.xl, overflow: 'hidden' },
     cardBody: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 18 },

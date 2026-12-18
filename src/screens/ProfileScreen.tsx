@@ -17,6 +17,7 @@ import {
   reauthenticateWithCredential, signOut,
 } from 'firebase/auth';
 import PrivacyPolicyModal from '../components/PrivacyPolicyModal';
+import { SavedStories } from '../components/SavedStories';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { auth } from '../lib/firebase';
@@ -391,6 +392,15 @@ export default function ProfileScreen() {
                 })}
               </View>
             </View>
+
+            {/* Saved Feed stories */}
+            <SavedStories
+              wrapStyle={styles.sectionWrap}
+              headerStyle={styles.sectionHeader}
+              titleStyle={styles.sectionTitle}
+              emptyStyle={styles.bmEmpty}
+              linkStyle={styles.viewAll}
+            />
 
             {/* Bookmarks */}
             <View style={styles.sectionWrap}>

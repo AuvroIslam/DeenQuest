@@ -7,7 +7,8 @@
 // reader with no signal still sees everything they saw before.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { useCallback, useEffect, useState } from 'react';
 import { Image, type ImageSourcePropType } from 'react-native';
 import { FEED_IMAGES } from '../data/feed/images';
 import STARTER from '../data/feed/stories.json';
@@ -99,4 +100,74 @@ export function prefetchAround(stories: FeedStory[], index: number, ahead = 3): 
 export function textFor(s: FeedStory, lang: string): { text: StoryText; translated: boolean } {
   const tr = s.i18n?.[lang];
   return tr ? { text: tr, translated: true } : { text: s, translated: false };
+}
+
+// ── Per-reader story state, kept on the phone ─────────────────────────────
+
+export const LIKED_KEY = '@deenquest/feed_liked';
+export const SAVED_KEY = '@deenquest/feed_saved';
+/** Stories that have filled the screen once; the Feed opens on unseen ones. */
+export const SEEN_KEY = '@deenquest/feed_seen';
+
+export async function loadIdSet(key: string): Promise<Set<string>> {
+  try {
+    const raw = await AsyncStorage.getItem(key);
+    return new Set(raw ? (JSON.parse(raw) as string[]) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/**
+ * A set of story ids in AsyncStorage (likes, saves) with a toggle. It reloads
+ * whenever its screen comes into focus, so a story saved in the Feed shows up
+ * in Profile, and one removed in Profile is unsaved in the Feed.
+ */
+export function useIdSet(key: string) {
+  const [ids, setIds] = useState<Set<string>>(new Set());
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      loadIdSet(key).then((s) => alive && setIds(s));
+      return () => {
+        alive = false;
+      };
+    }, [key]),
+  );
+  const toggle = useCallback(
+    (id: string) =>
+      setIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        AsyncStorage.setItem(key, JSON.stringify([...next])).catch(() => {});
+        return next;
+      }),
+    [key],
+  );
+  return [ids, toggle] as const;
+}
+
+// Seen ids are written often while scrolling, so they are kept in memory and
+// stored after each change instead of being re-read every time.
+let seenCache: Set<string> | null = null;
+export async function markSeen(id: string): Promise<void> {
+  if (!seenCache) seenCache = await loadIdSet(SEEN_KEY);
+  if (seenCache.has(id)) return;
+  seenCache.add(id);
+  AsyncStorage.setItem(SEEN_KEY, JSON.stringify([...seenCache])).catch(() => {});
+}
+
+/** Stories whose title or text (reader's language or English) contains every word of the query. */
+export function searchStories(stories: FeedStory[], query: string, lang: string): FeedStory[] {
+  const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return stories;
+  return stories.filter((s) => {
+    const tr = s.i18n?.[lang];
+    const hay = [s.title, s.micro, s.body.join(' '), tr?.title, tr?.micro, tr?.body.join(' ')]
+      .filter(Boolean)
+      .join(' ')
+      .toLocaleLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
 }
