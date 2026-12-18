@@ -872,6 +872,19 @@ export function formatDuration(lang: Lang, minutes: number): string {
   return m === 0 ? `${h} ${H}` : `${h} ${H} ${m} ${M}`;
 }
 
+/**
+ * Time left until something, for live countdowns: compact "1h 23m" in English,
+ * the language's own hour/minute words elsewhere ("1 ঘণ্টা 23 মিনিট").
+ */
+export function formatLeft(lang: Lang, ms: number): string {
+  const totalMin = Math.max(0, Math.floor(ms / 60000));
+  if (lang !== 'en') return formatDuration(lang, Math.max(1, totalMin));
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  if (h > 0) return `${h}h ${m}m`;
+  return m > 0 ? `${m}m` : '<1m';
+}
+
 export function prayerName(lang: Lang, name: AlarmTarget): string {
   return packFor(lang)?.prayers[name] ?? name;
 }

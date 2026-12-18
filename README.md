@@ -5,7 +5,7 @@
 <h1 align="center">DeenQuest</h1>
 
 <p align="center">
-  <strong>Finish the Quran a little every day — and never miss a prayer.</strong>
+  <strong>Finish the Quran a little every day, never miss a prayer, and read stories that strengthen your iman.</strong>
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
 - Weeks later the app is still sitting on the first page.
 - Most Quran apps answer this with *more* — more tabs, more modes, more setup.
 - More features do not build a habit. A short, repeatable session does.
-- So DeenQuest was rebuilt down to three things and nothing else.
+- So DeenQuest was rebuilt around a few things done well.
 
 ---
 
@@ -35,9 +35,9 @@
 - **Your place is saved**, so tomorrow starts exactly where you stopped.
 - **A streak and XP** give the habit something to hold onto.
 - **Prayer times live in the same app**, so there is one thing to open, not two.
-- **Three features only.** Learning mode, mood engine, AI/Dawah, community and
-  the Quran.com login were all cut from the hackathon build.
-- Everything below is what survived that cut.
+- **A short feed of stories** for the minutes you would otherwise scroll away.
+- Learning mode, mood engine, AI/Dawah, community and the Quran.com login were all
+  cut from the hackathon build. Everything below is what survived.
 
 ---
 
@@ -53,24 +53,38 @@
   <img src="GithubImages/screenshot-5.png" width="260" />
   <img src="GithubImages/screenshot-6.png" width="260" />
 </p>
+<p align="center">
+  <img src="GithubImages/screenshot-7.png" width="260" />
+</p>
 
 ---
 
-## The three features
+## The features
 
 | | What it does |
 |---|---|
 | **Quran Finish** | Daily reading session. Pick 5, 10 or 15 minutes → 16, 24 or 30 ayahs. Read and listen, mark ayahs read, finish the session. Your place is saved so you work through the whole Quran. Day streak + XP. |
 | **Quran Reader** | All 114 surahs: Arabic (Uthmani), translation (*meaning*), transliteration (*pronunciation*), per-ayah recitation. Bookmark any ayah into named collections. |
 | **Salah** | Prayer times for your location — each prayer's start, end and live countdown. Adhan notifications, per-prayer alarms, and Android home-screen widgets. |
+| **Feed** | Short Islamic stories, one per screen: Quran stories, seerah, hadith, honest answers to hard questions, and why Islam says what it says. Swipe up for the next; open any card for the full story and its sources. |
+
+---
+
+## The Feed
+
+<img src="GithubImages/feature-feed.png" alt="Stories that stop the scroll.">
+
+- Reels-style: one story card per screen, the next one only appears as you swipe.
+- Each card is an illustration, a hook title and a micro story; *Read full story* opens the article.
+- Every card cites its sources: Quran ayahs fetched from AlQuran Cloud, sahih or hasan hadith,
+  named scholars. Every draft is flagged for review by a person of knowledge before release.
+- The story list and images are served from this repo by GitHub Pages (`docs/feed/v1`),
+  so new stories reach the app without a store update. Eight ship inside the app for offline use.
+- `scripts/build-feed.mjs` builds both from the story desk in `../storyFeed`.
 
 ---
 
 ## The daily session
-
-<p align="center">
-  <img src="GithubImages/Reading1_dailyQuranReadinglisteningSession.png" width="90%" />
-</p>
 
 - Every ayah arrives three ways at once: Arabic, pronunciation, and meaning.
 - Tap play on a single ayah, or let the session recite straight through.
@@ -82,10 +96,6 @@
 ---
 
 ## Keeping the streak
-
-<p align="center">
-  <img src="GithubImages/maintainStreak.png" width="90%" />
-</p>
 
 - Finishing a session banks the day: +10 XP, and the streak ticks up.
 - Miss a day and the streak resets — the progress through the Quran never does.
@@ -107,6 +117,7 @@
 | Per-ayah audio | EveryAyah (Mishary Alafasy) |
 | Prayer times | Aladhan (`api.aladhan.com`) |
 | Auth, progress, streak, bookmarks | Firebase (Auth + Firestore) |
+| Feed stories and images | GitHub Pages (`docs/feed/v1`), cached on the phone |
 | Prayer location, settings, cached timings | AsyncStorage (also read by the widget task) |
 
 ---
@@ -132,16 +143,23 @@ Built with [`react-native-android-widget`](https://github.com/sAleksovski/react-
 
 ## Theme and language
 
-<p align="center">
-  <img src="GithubImages/DarkMode.png" width="90%" />
-</p>
+<img src="GithubImages/feature-languages.png" alt="In your language, stories too.">
 
 - Light and dark theme throughout, switched in Profile → Settings.
-- English and বাংলা, switched in the same place.
+- Seven languages: English, বাংলা, हिन्दी, اردو, Bahasa Indonesia, العربية, فارسی.
+  The Feed's stories are translated too, not only the buttons.
+- Urdu, Arabic and Persian mirror the whole layout (right to left); switching restarts the app,
+  because Android only applies the direction on a fresh start.
+- Each script has its own fonts (Anek Bangla / Noto Sans Bengali, Noto Sans Devanagari,
+  Noto Naskh Arabic for Urdu, Vazirmatn for Arabic and Persian).
+- Bangla lives in `src/lib/i18n.ts`; the other languages are in `src/lib/locales/`. Every file is
+  typed `Record<StringKey, string>`, so a missing key fails `tsc`. The newer translations are
+  machine-made and still need a native speaker's review.
 - `src/lib/i18n.ts` is one flat `screen.thing` dictionary, English as the source of truth.
 - `BN` is typed `Record<StringKey, string>`, so a key added without a Bangla counterpart
   fails `tsc` instead of leaking English into a Bangla screen.
-- Picking Bangla also moves the Quran translation to `bn.bengali`.
+- Picking a language also moves the Quran translation to that language's edition
+  (`bn.bengali`, `hi.hindi`, `ur.jalandhry`, `id.indonesian`, `ar.muyassar`, `fa.makarem`).
 - Not translated on purpose: surah names, ayah translations, the Hijri date
   (API-supplied), and the privacy policy. Digits stay Latin.
 
@@ -220,11 +238,11 @@ src/
   lib/          firebase · firestore · quran-audio · i18n · legal
                 prayer-service / -storage / -sync · notifications (adhan)
                 salah-reminders · location · streakUtils · translations
-  screens/      Home · Quran · ReadingSession · Salah · Profile · Auth
+  screens/      Home · Quran · Feed · ReadingSession · Salah · Profile · Auth
                 Onboarding · GoalSetup
   widgets/      NextSalahWidget · AllSalahWidget · widgetTaskHandler
                 updateWidgets · widgetData · widgetMetrics
-  navigation/   bottom tabs: Home · Quran · Salah · Profile (+ hidden Reading)
+  navigation/   bottom tabs: Today · Quran · Feed · Salah · Profile (+ hidden Reading)
   context/      Auth · Theme (light/dark, language, translation, haptics)
   types/        TimePerDay (5|10|15) · AYAHS_PER_SESSION · normalizeTimePerDay
 ```
@@ -247,10 +265,6 @@ src/
 Validated green: `tsc --noEmit`, `jest`, `expo-doctor`, `expo prebuild` (Android).
 
 ---
-
-<p align="center">
-  <img src="GithubImages/ThankYou.png" width="90%" />
-</p>
 
 - Built by [Auvro Islam](https://github.com/AuvroIslam).
 - Quran text and translations from AlQuran Cloud, recitation from EveryAyah.

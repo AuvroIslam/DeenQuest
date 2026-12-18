@@ -14,6 +14,7 @@ import AlarmReliabilitySheet from '../components/AlarmReliabilitySheet';
 import PrayerAlarmSheet from '../components/PrayerAlarmSheet';
 import SalahAlarmStatus from '../components/SalahAlarmStatus';
 import { useTheme } from '../context/ThemeContext';
+import { formatLeft } from '../lib/i18n';
 import { useAlarmHealth } from '../lib/alarm-health';
 import { geocodeCity, getDeviceLocation } from '../lib/location';
 import {
@@ -23,7 +24,7 @@ import {
 import { syncPrayerData } from '../lib/prayer-sync';
 import { alarmTimesFor, nativeRemindersAvailable, syncSalahReminders } from '../lib/salah-reminders';
 import {
-  AlarmWindow, buildPrayerWindows, CALC_METHODS, formatRemaining, getActivePrayer, getNextPrayer,
+  AlarmWindow, buildPrayerWindows, CALC_METHODS, getActivePrayer, getNextPrayer,
   MADHABS, makruhForPrayer, PrayerWindow, RawTimings, tahajjudWindow, to12h,
 } from '../services/prayer-api';
 import { fontsFor, RADIUS, type AppColors } from '../theme';
@@ -334,7 +335,7 @@ export default function SalahScreen() {
                     {isNext && (
                       <View style={styles.statusPillNext}>
                         <Text style={styles.statusPillNextText} numberOfLines={1}>
-                          {t('salah.in', { time: formatRemaining(remainingMs) })}
+                          {t('salah.in', { time: formatLeft(lang, remainingMs) })}
                         </Text>
                       </View>
                     )}

@@ -9,6 +9,7 @@ import { ArchCard } from '../components/ArchCard';
 import { Icon } from '../components/Icon';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { formatLeft } from '../lib/i18n';
 import { getDailySessionCount, getUserProfile } from '../lib/firestore';
 import { displayStreak, getStreakState } from '../lib/streakUtils';
 import { triggerHaptic } from '../lib/haptics';
@@ -16,7 +17,7 @@ import { getTodayTimings } from '../lib/prayer-service';
 import { onPrayerLocationChange } from '../lib/prayer-storage';
 import { getSurahList } from '../services/quran-api';
 import {
-  buildPrayerWindows, currentMakruh, formatRemaining, getActivePrayer, getNextPrayer, NextPrayer, to12h,
+  buildPrayerWindows, currentMakruh, getActivePrayer, getNextPrayer, NextPrayer, to12h,
 } from '../services/prayer-api';
 import { QuranProgress } from '../types';
 import { fontsFor, RADIUS, type AppColors } from '../theme';
@@ -101,8 +102,8 @@ export default function HomeScreen() {
   }, [load]));
 
   const displayName = user?.displayName?.split(' ')[0] ?? user?.email?.split('@')[0] ?? '';
-  const remaining = next ? formatRemaining(next.start.getTime() - now.getTime()) : '';
-  const activeRemaining = active ? formatRemaining(active.end.getTime() - now.getTime()) : '';
+  const remaining = next ? formatLeft(lang, next.start.getTime() - now.getTime()) : '';
+  const activeRemaining = active ? formatLeft(lang, active.end.getTime() - now.getTime()) : '';
 
   // The three makruh periods are defined once in prayer-api so this card and
   // the Salah list can never disagree about them.
