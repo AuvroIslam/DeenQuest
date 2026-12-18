@@ -25,6 +25,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
+import { usePremiumGate } from '../components/Paywall';
 import { useTheme } from '../context/ThemeContext';
 import {
   imageFor, LIKED_KEY, loadIdSet, markSeen, prefetchAround, SAVED_KEY, searchStories, SEEN_KEY, textFor,
@@ -58,6 +59,8 @@ export default function FeedScreen() {
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [open, setOpen] = useState<FeedStory | null>(null);
   const [searching, setSearching] = useState(false);
+  // Reading the full story needs Premium; the cards stay free.
+  const { request: openStory, paywall } = usePremiumGate(setOpen);
   const [liked, toggleLiked] = useIdSet(LIKED_KEY);
   const [saved, toggleSaved] = useIdSet(SAVED_KEY);
   const stories = useFeedStories();
@@ -185,7 +188,7 @@ export default function FeedScreen() {
                 <Pressable
                   onPress={() => {
                     tap();
-                    setOpen(item);
+                    openStory(item);
                   }}
                   hitSlop={10}
                   accessibilityRole="button"
@@ -199,7 +202,7 @@ export default function FeedScreen() {
         </View>
       );
     },
-    [styles, latin, lang, box.h, cardW, imageH, liked, saved, t, tap, toggleLiked, toggleSaved, share, colors, showSeen, seenCount],
+    [styles, latin, lang, box.h, cardW, imageH, liked, saved, t, tap, toggleLiked, toggleSaved, share, colors, showSeen, seenCount, openStory],
   );
 
   return (
@@ -244,9 +247,10 @@ export default function FeedScreen() {
         onClose={() => setSearching(false)}
         onOpen={(s) => {
           setSearching(false);
-          setOpen(s);
+          openStory(s);
         }}
       />
+      {paywall}
       <StoryArticle
         story={open}
         onClose={() => setOpen(null)}

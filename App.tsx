@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
+import { PremiumProvider } from './src/context/PremiumContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import { followDeviceLocation } from './src/lib/location';
 import { syncPrayerData } from './src/lib/prayer-sync';
@@ -116,7 +117,9 @@ export default function App() {
     <SafeAreaProvider>
       <AuthProvider>
         <ThemeProvider>
-          <ThemedApp />
+          <PremiumProvider>
+            <ThemedApp />
+          </PremiumProvider>
         </ThemeProvider>
       </AuthProvider>
     </SafeAreaProvider>

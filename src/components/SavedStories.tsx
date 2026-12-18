@@ -6,6 +6,7 @@ import { Pressable, Text, View, type StyleProp, type TextStyle, type ViewStyle }
 import { useTheme } from '../context/ThemeContext';
 import { SAVED_KEY, useFeedStories, useIdSet, type FeedStory } from '../lib/feed';
 import { StoryArticle, StoryRow } from '../screens/FeedScreen';
+import { usePremiumGate } from './Paywall';
 
 const PREVIEW = 5;
 
@@ -27,6 +28,7 @@ export function SavedStories({
   const [saved, toggleSaved] = useIdSet(SAVED_KEY);
   const [open, setOpen] = useState<FeedStory | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const { request: openStory, paywall } = usePremiumGate(setOpen);
 
   // Saved ids are stored in the order they were saved; show the newest first.
   const list = useMemo(() => {
@@ -50,10 +52,11 @@ export function SavedStories({
       ) : (
         <View style={{ paddingHorizontal: 4 }}>
           {shown.map((s) => (
-            <StoryRow key={s.id} story={s} onPress={() => setOpen(s)} />
+            <StoryRow key={s.id} story={s} onPress={() => openStory(s)} />
           ))}
         </View>
       )}
+      {paywall}
       <StoryArticle
         story={open}
         onClose={() => setOpen(null)}

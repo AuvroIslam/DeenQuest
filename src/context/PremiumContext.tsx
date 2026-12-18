@@ -1,0 +1,125 @@
+// DeenQuest Premium: unlocks reading full Feed stories. Everything else in the
+// app is free. Purchases go through Google Play; RevenueCat checks them and
+// keeps the subscription status, tied to the Firebase account so Premium
+// follows the reader to a new phone.
+
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { Platform } from 'react-native';
+import Purchases, { PACKAGE_TYPE, type CustomerInfo, type PurchasesPackage } from 'react-native-purchases';
+import { PREMIUM_ENTITLEMENT, REVENUECAT_ANDROID_KEY } from '../lib/premium-config';
+import { useAuth } from './AuthContext';
+
+export type PurchaseResult = 'purchased' | 'cancelled' | 'failed' | 'unavailable';
+
+interface PremiumValue {
+  /** True when the reader owns Premium (monthly or lifetime). */
+  isPremium: boolean;
+  /** False until the store and RevenueCat have answered. */
+  ready: boolean;
+  /** Purchases are switched on (a RevenueCat key is set and this is Android). */
+  available: boolean;
+  monthly: PurchasesPackage | null;
+  lifetime: PurchasesPackage | null;
+  purchase: (pkg: PurchasesPackage) => Promise<PurchaseResult>;
+  restore: () => Promise<boolean>;
+}
+
+const PremiumContext = createContext<PremiumValue>({
+  isPremium: false,
+  ready: false,
+  available: false,
+  monthly: null,
+  lifetime: null,
+  purchase: async () => 'unavailable',
+  restore: async () => false,
+});
+
+const AVAILABLE = Platform.OS === 'android' && REVENUECAT_ANDROID_KEY.length > 0;
+const hasPremium = (info: CustomerInfo | null) => !!info?.entitlements.active[PREMIUM_ENTITLEMENT];
+
+let configured = false;
+
+export function PremiumProvider({ children }: { children: React.ReactNode }) {
+  const { uid } = useAuth();
+  const [info, setInfo] = useState<CustomerInfo | null>(null);
+  const [packages, setPackages] = useState<PurchasesPackage[]>([]);
+  const [ready, setReady] = useState(!AVAILABLE);
+
+  // Configure once, then follow sign-in: Premium belongs to the account.
+  useEffect(() => {
+    if (!AVAILABLE) return;
+    let alive = true;
+    (async () => {
+      try {
+        if (!configured) {
+          Purchases.configure({ apiKey: REVENUECAT_ANDROID_KEY, appUserID: uid ?? null });
+          configured = true;
+        } else if (uid) {
+          await Purchases.logIn(uid);
+        } else {
+          await Purchases.logOut().catch(() => null);
+        }
+        const [ci, offerings] = await Promise.all([Purchases.getCustomerInfo(), Purchases.getOfferings()]);
+        if (!alive) return;
+        setInfo(ci);
+        setPackages(offerings.current?.availablePackages ?? []);
+      } catch {
+        // No network or store: keep the last known state; the paywall says so.
+      } finally {
+        if (alive) setReady(true);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [uid]);
+
+  // Renewals, refunds and purchases on another device arrive here.
+  useEffect(() => {
+    if (!AVAILABLE) return;
+    const listener = (ci: CustomerInfo) => setInfo(ci);
+    Purchases.addCustomerInfoUpdateListener(listener);
+    return () => {
+      Purchases.removeCustomerInfoUpdateListener(listener);
+    };
+  }, []);
+
+  const purchase = useCallback(async (pkg: PurchasesPackage): Promise<PurchaseResult> => {
+    if (!AVAILABLE) return 'unavailable';
+    try {
+      const { customerInfo } = await Purchases.purchasePackage(pkg);
+      setInfo(customerInfo);
+      return hasPremium(customerInfo) ? 'purchased' : 'failed';
+    } catch (e) {
+      return (e as { userCancelled?: boolean | null })?.userCancelled ? 'cancelled' : 'failed';
+    }
+  }, []);
+
+  const restore = useCallback(async () => {
+    if (!AVAILABLE) return false;
+    try {
+      const ci = await Purchases.restorePurchases();
+      setInfo(ci);
+      return hasPremium(ci);
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const value = useMemo<PremiumValue>(
+    () => ({
+      isPremium: hasPremium(info),
+      ready,
+      available: AVAILABLE,
+      monthly: packages.find((p) => p.packageType === PACKAGE_TYPE.MONTHLY) ?? null,
+      lifetime: packages.find((p) => p.packageType === PACKAGE_TYPE.LIFETIME) ?? null,
+      purchase,
+      restore,
+    }),
+    [info, ready, packages, purchase, restore],
+  );
+
+  return <PremiumContext.Provider value={value}>{children}</PremiumContext.Provider>;
+}
+
+export const usePremium = () => useContext(PremiumContext);

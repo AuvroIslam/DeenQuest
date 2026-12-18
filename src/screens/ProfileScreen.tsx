@@ -17,6 +17,7 @@ import {
   reauthenticateWithCredential, signOut,
 } from 'firebase/auth';
 import PrivacyPolicyModal from '../components/PrivacyPolicyModal';
+import { PremiumCard } from '../components/PremiumCard';
 import { SavedStories } from '../components/SavedStories';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -392,6 +393,9 @@ export default function ProfileScreen() {
                 })}
               </View>
             </View>
+
+            {/* Premium */}
+            <PremiumCard />
 
             {/* Saved Feed stories */}
             <SavedStories
