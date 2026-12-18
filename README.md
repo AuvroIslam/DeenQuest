@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="GithubImages/logo.png" width="120" alt="DeenQuest">
+  <img src="GithubImages/v2/logo.png" width="120" alt="DeenQuest">
 </p>
 
 <h1 align="center">DeenQuest</h1>
@@ -16,7 +16,7 @@
 
 ## The problem
 
-<img src="GithubImages/feature-graphic-1.png" alt="We start the Quran. Then life gets busy.">
+<img src="GithubImages/v2/problem.png" alt="We start the Quran. Then life gets busy.">
 
 - We open the Quran full of intention, and mean to keep going.
 - Work, class and the day quietly take over.
@@ -29,7 +29,7 @@
 
 ## The answer
 
-<img src="GithubImages/feature-graphic-2.png" alt="Five minutes a day. The whole Quran.">
+<img src="GithubImages/v2/answer.png" alt="A few minutes a day. The whole Quran.">
 
 - **One session a day**, sized in minutes rather than chapters.
 - **Your place is saved**, so tomorrow starts exactly where you stopped.
@@ -44,17 +44,17 @@
 ## Screenshots
 
 <p align="center">
-  <img src="GithubImages/screenshot-1.png" width="260" />
-  <img src="GithubImages/screenshot-2.png" width="260" />
-  <img src="GithubImages/screenshot-3.png" width="260" />
+  <img src="GithubImages/v2/screen-1.png" width="260" />
+  <img src="GithubImages/v2/screen-2.png" width="260" />
+  <img src="GithubImages/v2/screen-3.png" width="260" />
 </p>
 <p align="center">
-  <img src="GithubImages/screenshot-4.png" width="260" />
-  <img src="GithubImages/screenshot-5.png" width="260" />
-  <img src="GithubImages/screenshot-6.png" width="260" />
+  <img src="GithubImages/v2/screen-4.png" width="260" />
+  <img src="GithubImages/v2/screen-5.png" width="260" />
+  <img src="GithubImages/v2/screen-6.png" width="260" />
 </p>
 <p align="center">
-  <img src="GithubImages/screenshot-7.png" width="260" />
+  <img src="GithubImages/v2/screen-7.png" width="260" />
 </p>
 
 ---
@@ -72,7 +72,7 @@
 
 ## The Feed
 
-<img src="GithubImages/feature-feed.png" alt="Stories that stop the scroll.">
+<img src="GithubImages/v2/feed.png" alt="Stories that stop the scroll.">
 
 - Reels-style: one story card per screen, the next one only appears as you swipe.
 - Each card is an illustration, a hook title and a micro story; *Read full story* opens the article.
@@ -143,7 +143,7 @@ Built with [`react-native-android-widget`](https://github.com/sAleksovski/react-
 
 ## Theme and language
 
-<img src="GithubImages/feature-languages.png" alt="In your language, stories too.">
+<img src="GithubImages/v2/languages.png" alt="In your language, stories too.">
 
 - Light and dark theme throughout, switched in Profile → Settings.
 - Seven languages: English, বাংলা, हिन्दी, اردو, Bahasa Indonesia, العربية, فارسی.
