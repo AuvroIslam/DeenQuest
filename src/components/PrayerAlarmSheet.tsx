@@ -15,6 +15,7 @@ import {
   AlarmClock, BellOff, Minus, Moon, Plus, TriangleAlert, X,
 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SlideUp } from './SlideUp';
 import {
   AppState, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View,
 } from 'react-native';
@@ -203,10 +204,9 @@ export default function PrayerAlarmSheet({ window: w, current, onClose, onSave }
     : [];
 
   return (
-    <Modal transparent animationType="slide" onRequestClose={back} statusBarTranslucent>
+    <Modal transparent animationType="none" onRequestClose={back} statusBarTranslucent>
       <Pressable style={styles.overlay} onPress={onClose}>
-        <Pressable
-          onPress={() => {}}
+        <SlideUp
           style={[styles.sheet, { paddingBottom: Math.max(20, insets.bottom + 12) }]}
         >
           <View style={styles.grabber} />
@@ -385,7 +385,7 @@ export default function PrayerAlarmSheet({ window: w, current, onClose, onSave }
               </View>
             </>
           )}
-        </Pressable>
+        </SlideUp>
       </Pressable>
     </Modal>
   );
@@ -441,7 +441,7 @@ function makeStyles(colors: AppColors, isDark: boolean) {
     rowText: { flex: 1, minWidth: 0 },
     rowTime: {
       color: colors.text, fontSize: 19, fontWeight: '800',
-      fontVariant: ['tabular-nums'], letterSpacing: -0.3,
+      fontVariant: ['tabular-nums'], letterSpacing: -0.2,
     },
     rowLabel: { color: colors.textMuted, fontSize: 12, marginTop: 1 },
     removeBtn: {
@@ -468,7 +468,7 @@ function makeStyles(colors: AppColors, isDark: boolean) {
     dialWrap: { alignItems: 'center', marginTop: 10 },
     dialTime: {
       color: colors.text, fontSize: 30, fontWeight: '800',
-      fontVariant: ['tabular-nums'], letterSpacing: -0.5,
+      fontVariant: ['tabular-nums'], letterSpacing: -0.2,
     },
     dialLabel: {
       color: colors.primary, fontSize: 12.5, fontWeight: '700',
@@ -493,7 +493,7 @@ function makeStyles(colors: AppColors, isDark: boolean) {
       backgroundColor: colors.primary, borderRadius: RADIUS.md,
       paddingVertical: 14, marginTop: 14, ...DEPTH.button,
     },
-    ctaText: { color: '#fff', fontSize: 15, fontWeight: '800' },
+    ctaText: { color: colors.onPrimary, fontSize: 15, fontWeight: '800' },
     ctaWaiting: { opacity: 0.5 },
     permission: {
       marginTop: 14, padding: 14,

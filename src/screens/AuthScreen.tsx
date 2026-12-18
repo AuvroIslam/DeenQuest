@@ -10,7 +10,7 @@ import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-si
 import { Check, Eye, EyeOff, Lock, Mail, User } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import {
-  ActivityIndicator, Image, ImageBackground, KeyboardAvoidingView,
+  ActivityIndicator, KeyboardAvoidingView,
   Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,11 +18,15 @@ import PrivacyPolicyModal from '../components/PrivacyPolicyModal';
 import { auth, db } from '../lib/firebase';
 import { newUserDoc } from '../lib/firestore';
 import { useTheme } from '../context/ThemeContext';
-import { DEPTH, RADIUS, SHADOW } from '../theme';
+import { fontsFor, RADIUS } from '../theme';
+import { ArchCard } from '../components/ArchCard';
+import { Icon } from '../components/Icon';
 
 export default function AuthScreen() {
-  const { colors, t } = useTheme();
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const { colors, t, lang } = useTheme();
+  // Most people arrive here straight from onboarding, so creating the account
+  // comes first; signing in is one tap away.
+  const [mode, setMode] = useState<'signin' | 'signup'>('signup');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -116,110 +120,61 @@ export default function AuthScreen() {
     setAccepted(false);
   };
 
+  const f = fontsFor(lang);
   const styles = useMemo(() => StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.bg },
     bg: { flex: 1 },
     flex: { flex: 1 },
-    scroll: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 24 },
+    scroll: { flexGrow: 1, justifyContent: 'center', padding: 20, gap: 22 },
 
-    header: { alignItems: 'center', gap: 8 },
-    char: { width: 130, height: 130, resizeMode: 'contain' },
-    appName: { color: colors.primaryDark, fontSize: 28, fontWeight: '800', letterSpacing: -0.5 },
-    tagline: { color: colors.textSub, fontSize: 16 },
+    header: { alignItems: 'center', gap: 6 },
+    char: { width: 130, marginBottom: 8 },
+    appName: { fontFamily: f.display, color: colors.text, fontSize: 34, letterSpacing: -0.6 },
+    tagline: { fontFamily: f.body, color: colors.textSub, fontSize: 17 },
 
-    card: {
-      backgroundColor: colors.card,
-      borderRadius: RADIUS.xl,
-      borderWidth: 1.5,
-      borderColor: colors.cardBorder,
-      padding: 20,
-      gap: 14,
-      ...SHADOW.strong,
-    },
+    card: { backgroundColor: colors.surface, borderRadius: RADIUS.xl, padding: 18, gap: 12 },
     field: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      backgroundColor: colors.bg,
-      borderRadius: RADIUS.lg,
-      borderWidth: 1.5,
-      borderColor: colors.cardBorder,
-      paddingHorizontal: 14,
-      paddingVertical: 13,
+      flexDirection: 'row', alignItems: 'center', gap: 10,
+      backgroundColor: colors.raised, borderRadius: RADIUS.md, paddingHorizontal: 16, height: 54,
     },
-    fieldInput: { flex: 1, color: colors.text, fontSize: 15 },
+    fieldInput: { flex: 1, fontFamily: f.body, color: colors.text, fontSize: 16 },
 
-    error: {
-      color: colors.error,
-      fontSize: 13,
-      textAlign: 'center',
-      fontWeight: '500',
-    },
+    error: { fontFamily: f.semi, color: colors.danger, fontSize: 14, textAlign: 'center' },
 
     consentRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 2 },
     checkbox: {
-      width: 22, height: 22, borderRadius: RADIUS.sm,
-      borderWidth: 1.5, borderColor: colors.cardBorder,
+      width: 24, height: 24, borderRadius: 7, borderWidth: 2, borderColor: colors.line,
       alignItems: 'center', justifyContent: 'center',
     },
     checkboxOn: { borderColor: colors.primary, backgroundColor: colors.primary },
-    consentText: { flex: 1, color: colors.textSub, fontSize: 13, lineHeight: 18 },
-    consentNotice: {
-      color: colors.textMuted, fontSize: 12, lineHeight: 17, textAlign: 'center',
-    },
-    consentLink: { color: colors.primary, fontWeight: '700' },
+    consentText: { flex: 1, fontFamily: f.body, color: colors.textSub, fontSize: 14, lineHeight: 19 },
+    consentNotice: { fontFamily: f.body, color: colors.textMuted, fontSize: 13, lineHeight: 18, textAlign: 'center' },
+    consentLink: { fontFamily: f.bold, color: colors.primary },
 
-    submitBtn: {
-      backgroundColor: colors.primary,
-      borderRadius: RADIUS.xl,
-      paddingVertical: 16,
-      alignItems: 'center',
-      ...SHADOW.glow(colors.primary),
-      ...DEPTH.button,
-    },
+    submitBtn: { backgroundColor: colors.primary, borderRadius: RADIUS.full, height: 56, alignItems: 'center', justifyContent: 'center' },
     submitBtnDisabled: { opacity: 0.6 },
-    submitText: { color: colors.white, fontSize: 16, fontWeight: '700' },
+    submitText: { fontFamily: f.bold, color: colors.onPrimary, fontSize: 17 },
 
     switchRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },
-    switchLabel: { color: colors.textMuted, fontSize: 14 },
-    switchLink: { color: colors.primary, fontSize: 14, fontWeight: '700' },
+    switchLabel: { fontFamily: f.body, color: colors.textMuted, fontSize: 15 },
+    switchLink: { fontFamily: f.bold, color: colors.primary, fontSize: 15 },
 
     dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    dividerLine: { flex: 1, height: 1, backgroundColor: colors.cardBorder },
-    dividerText: { color: colors.textMuted, fontSize: 12, fontWeight: '600' },
+    dividerLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
+    dividerText: { fontFamily: f.semi, color: colors.textMuted, fontSize: 13 },
 
     googleBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 12,
-      backgroundColor: '#fff',
-      borderRadius: RADIUS.xl,
-      paddingVertical: 14,
-      borderWidth: 1.5,
-      borderColor: colors.cardBorder,
-      borderBottomWidth: 4,
-      borderBottomColor: '#9B8CC8',
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12,
+      backgroundColor: colors.raised, borderRadius: RADIUS.full, height: 56,
     },
-    googleG: {
-      width: 22,
-      height: 22,
-      borderRadius: 11,
-      backgroundColor: colors.primary,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    googleGText: { color: '#fff', fontSize: 13, fontWeight: '800' },
-    googleBtnText: { color: '#1a1a2e', fontSize: 15, fontWeight: '700' },
-  }), [colors]);
+    googleG: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+    googleGText: { fontFamily: f.bold, color: colors.text, fontSize: 14 },
+    googleBtnText: { fontFamily: f.bold, color: colors.text, fontSize: 16 },
+  }), [colors, f]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <ImageBackground
-        source={require('../../elementsApp/mainBg.png')}
-        style={styles.bg}
-        imageStyle={{ opacity: 0.07 }}
-      >
+      <View style={styles.bg}>
         <KeyboardAvoidingView
           style={styles.flex}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -231,10 +186,9 @@ export default function AuthScreen() {
           >
             {/* Header */}
             <View style={styles.header}>
-              <Image
-                source={require('../../elementsApp/waving_onboarding-removebg-preview.png')}
-                style={styles.char}
-              />
+              <ArchCard style={styles.char}>
+                <Icon name="quran" size={56} color={colors.primary} shade={colors.primaryDark} />
+              </ArchCard>
               <Text style={styles.appName}>DeenQuest</Text>
               <Text style={styles.tagline}>
                 {mode === 'signin' ? t('auth.welcomeBack') : t('auth.createTagline')}
@@ -322,7 +276,7 @@ export default function AuthScreen() {
               {error !== '' && <Text style={styles.error}>{error}</Text>}
 
               <Pressable
-                style={[styles.submitBtn, loading && styles.submitBtnDisabled, submitPressed && DEPTH.buttonPressed]}
+                style={[styles.submitBtn, loading && styles.submitBtnDisabled, submitPressed && { opacity: 0.85 }]}
                 onPress={handleSubmit}
                 onPressIn={() => setSubmitPressed(true)}
                 onPressOut={() => setSubmitPressed(false)}
@@ -344,7 +298,7 @@ export default function AuthScreen() {
 
               {/* Google Sign-In */}
               <Pressable
-                style={[styles.googleBtn, loading && styles.submitBtnDisabled, googlePressed && DEPTH.buttonPressed]}
+                style={[styles.googleBtn, loading && styles.submitBtnDisabled, googlePressed && { opacity: 0.85 }]}
                 onPress={handleGoogleSignIn}
                 onPressIn={() => setGooglePressed(true)}
                 onPressOut={() => setGooglePressed(false)}
@@ -369,7 +323,7 @@ export default function AuthScreen() {
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
-      </ImageBackground>
+      </View>
 
       {showPolicy && <PrivacyPolicyModal onClose={() => setShowPolicy(false)} />}
     </SafeAreaView>

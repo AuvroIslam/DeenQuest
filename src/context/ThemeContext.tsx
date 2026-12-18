@@ -3,9 +3,10 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { DARK_COLORS, LIGHT_COLORS, type AppColors } from '../theme';
 import { DEFAULT_RECITE_RATE, loadReciteRate, saveReciteRate, type ReciteRate } from '../lib/quran-audio';
 import {
-  DEFAULT_LANG, loadLanguage, prayerName, saveLanguage, translate,
+  DEFAULT_LANG, loadLanguage, prayerName, QURAN_EDITION_FOR, saveLanguage, translate,
   type Lang, type StringKey, type TVars,
 } from '../lib/i18n';
+import { applyDirection, restartApp } from '../lib/layout-direction';
 import { syncSalahReminders } from '../lib/salah-reminders';
 import { DEFAULT_TRANSLATION_ID } from '../lib/translations';
 import { getUserProfile, updateUserPreferences } from '../lib/firestore';
@@ -54,6 +55,7 @@ const ThemeContext = createContext<ThemeContextValue>({
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const { uid } = useAuth();
+  // Light (parchment) is the default look; a stored 'dark' choice wins below.
   const [isDark, setIsDark] = useState(false);
   const [translationId, setTranslationIdState] = useState(DEFAULT_TRANSLATION_ID);
   const [hapticsEnabled, setHapticsEnabled] = useState(true);
@@ -61,7 +63,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Lang>(DEFAULT_LANG);
 
   useEffect(() => { loadReciteRate().then(setReciteRateState); }, []);
-  useEffect(() => { loadLanguage().then(setLangState); }, []);
+  useEffect(() => {
+    loadLanguage().then((l) => {
+      setLangState(l);
+      // Keeps the stored direction right; it takes effect on the next start.
+      applyDirection(l);
+    });
+  }, []);
 
   // Load local preferences from AsyncStorage on mount
   useEffect(() => {
@@ -121,18 +129,28 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   /**
-   * Switching to Bangla also moves the *Quran* translation to Bangla — but
-   * only for someone still on the untouched English default. Anyone who has
-   * deliberately chosen an edition keeps it.
+   * Switching language also moves the *Quran* translation to that language's
+   * edition (QURAN_EDITION_FOR), but only for someone still on the untouched
+   * English default. Anyone who has deliberately chosen an edition keeps it.
+   * Moving between a left-to-right and a right-to-left language restarts the
+   * app, because Android only mirrors the layout on a fresh start.
    */
   const setLang = useCallback((next: Lang) => {
     setLangState(next);
     // The alarm screen and notifications are drawn natively from labels handed
     // down with the schedule, so re-send them once the new language is stored.
-    saveLanguage(next).then(() => syncSalahReminders()).catch(() => {});
-    if (next === 'bn' && translationId === DEFAULT_TRANSLATION_ID) {
-      setTranslationId('bn.bengali');
+    const edition = QURAN_EDITION_FOR[next];
+    if (edition && translationId === DEFAULT_TRANSLATION_ID) {
+      setTranslationId(edition);
     }
+    const needsRestart = applyDirection(next);
+    saveLanguage(next)
+      .then(() => syncSalahReminders())
+      .catch(() => {})
+      .finally(() => {
+        // Give the translation choice a moment to be stored before the restart.
+        if (needsRestart) setTimeout(restartApp, 400);
+      });
   }, [translationId, setTranslationId]);
 
   const t = useCallback(

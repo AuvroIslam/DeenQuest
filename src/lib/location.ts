@@ -8,9 +8,22 @@ export interface ResolvedLocation {
   label: string;
 }
 
+/** Resolves to null instead of waiting past `ms`. */
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([p, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
+}
+
+// A fresh fix can take forever indoors on some phones (Samsung especially):
+// getCurrentPositionAsync has no timeout of its own, so the button just spins.
+const FIX_TIMEOUT_MS = 12_000;
+// Fallback: any fix the phone already has from the last half hour is plenty
+// for prayer times, which move about a minute per 15–25 km.
+const LAST_KNOWN_MAX_AGE_MS = 30 * 60 * 1000;
+const GEOCODE_TIMEOUT_MS = 5_000;
+
 async function reverseLabel(latitude: number, longitude: number): Promise<string> {
   try {
-    const places = await Location.reverseGeocodeAsync({ latitude, longitude });
+    const places = (await withTimeout(Location.reverseGeocodeAsync({ latitude, longitude }), GEOCODE_TIMEOUT_MS)) ?? [];
     const p = places[0];
     if (p) {
       const city = p.city || p.subregion || p.region || '';
@@ -35,9 +48,41 @@ export async function hasLocationPermission(): Promise<boolean> {
 
 /** Ask for permission (if needed) and resolve the device's current location. */
 export async function getDeviceLocation(): Promise<ResolvedLocation | null> {
-  const { status } = await Location.requestForegroundPermissionsAsync();
-  if (status !== 'granted') return null;
-  const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+  // Each failure is logged with its reason: on a release build the log is the
+  // only way to tell "no permission" from "no fix" from a native error.
+  const { status } = await Location.requestForegroundPermissionsAsync().catch((e) => {
+    console.warn(`[location] permission request failed: ${e?.code ?? ''} ${e?.message ?? e}`);
+    return { status: 'error' as const };
+  });
+  if (status !== 'granted') {
+    console.warn(`[location] permission not granted: ${status}`);
+    return null;
+  }
+  // Location switched off in quick settings: say so now rather than wait.
+  const servicesOn = await Location.hasServicesEnabledAsync().catch((e) => {
+    console.warn(`[location] hasServicesEnabled failed: ${e?.message ?? e}`);
+    return true;
+  });
+  if (!servicesOn) {
+    console.warn('[location] location services are off');
+    return null;
+  }
+  const pos =
+    (await withTimeout(
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      FIX_TIMEOUT_MS,
+    ).catch((e) => {
+      console.warn(`[location] getCurrentPosition failed: ${e?.code ?? ''} ${e?.message ?? e}`);
+      return null;
+    })) ??
+    (await Location.getLastKnownPositionAsync({ maxAge: LAST_KNOWN_MAX_AGE_MS }).catch((e) => {
+      console.warn(`[location] getLastKnownPosition failed: ${e?.code ?? ''} ${e?.message ?? e}`);
+      return null;
+    }));
+  if (!pos) {
+    console.warn('[location] no position from either source');
+    return null;
+  }
   const { latitude, longitude } = pos.coords;
   const label = await reverseLabel(latitude, longitude);
   return { latitude, longitude, label };

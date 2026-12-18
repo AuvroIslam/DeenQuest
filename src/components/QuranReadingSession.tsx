@@ -9,7 +9,7 @@ import { isBookmarked, toggleBookmark } from '../lib/firestore';
 import { triggerHaptic } from '../lib/haptics';
 import { AyahQueuePlayer, formatRate, nextRate } from '../lib/quran-audio';
 import { getSurah } from '../services/quran-api';
-import { DEPTH, RADIUS, SHADOW } from '../theme';
+import { fontsFor, RADIUS } from '../theme';
 import BookmarkCollectionModal from './BookmarkCollectionModal';
 
 interface AyahData {
@@ -31,7 +31,7 @@ interface Props {
 
 export default function QuranReadingSession({ surahName, surahNumber, startAyah, ayahCount, onComplete }: Props) {
   const { uid } = useAuth();
-  const { colors, translationId, hapticsEnabled, reciteRate, setReciteRate, t } = useTheme();
+  const { colors, translationId, hapticsEnabled, reciteRate, setReciteRate, t, lang } = useTheme();
   const [ayahs, setAyahs] = useState<AyahData[]>([]);
   const [bookmarked, setBookmarked] = useState<Record<string, boolean>>({});
   const [bmLoading, setBmLoading] = useState<Record<string, boolean>>({});
@@ -175,83 +175,53 @@ export default function QuranReadingSession({ surahName, surahNumber, startAyah,
 
   const allRead = ayahs.length > 0 && ayahs.every((a) => a.read);
 
+  const f = fontsFor(lang);
   const styles = useMemo(() => StyleSheet.create({
-    container: { padding: 16, gap: 14, paddingBottom: 40 },
+    container: { paddingHorizontal: 20, paddingTop: 8, gap: 12, paddingBottom: 40 },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },
-    loadingText: { color: colors.textMuted, fontSize: 14 },
-    errorText: { color: colors.textSub, fontSize: 14, textAlign: 'center' },
-    retryBtn: {
-      paddingHorizontal: 24, paddingVertical: 12, borderRadius: RADIUS.full,
-      backgroundColor: colors.primaryBg, borderWidth: 1.5, borderColor: colors.primary,
-    },
-    retryText: { color: colors.primary, fontWeight: '600' },
+    loadingText: { fontFamily: f.body, color: colors.textMuted, fontSize: 15 },
+    errorText: { fontFamily: f.body, color: colors.textSub, fontSize: 15, textAlign: 'center' },
+    retryBtn: { paddingHorizontal: 24, height: 48, justifyContent: 'center', borderRadius: RADIUS.full, backgroundColor: colors.surface },
+    retryText: { fontFamily: f.bold, color: colors.primary, fontSize: 15 },
 
-    titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+    titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 4 },
     titleBlock: { flex: 1, minWidth: 0 },
     headerControls: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
     rateBtn: {
-      minWidth: 48, height: 34, paddingHorizontal: 10, borderRadius: RADIUS.full,
-      backgroundColor: colors.primaryBg,
-      borderWidth: 1.5, borderColor: colors.cardBorder,
+      minWidth: 48, height: 36, paddingHorizontal: 10, borderRadius: RADIUS.full,
+      backgroundColor: colors.surface, borderWidth: 1.5, borderColor: 'transparent',
       alignItems: 'center', justifyContent: 'center',
     },
     rateBtnOn: { borderColor: colors.primary },
-    rateText: { color: colors.textSub, fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
+    rateText: { fontFamily: f.bold, color: colors.textSub, fontSize: 13, fontVariant: ['tabular-nums'] },
     rateTextOn: { color: colors.primary },
-    globalPlayBtn: {
-      width: 44, height: 44, borderRadius: 22,
-      backgroundColor: colors.primaryBg,
-      borderWidth: 1.5, borderColor: colors.cardBorder,
-      alignItems: 'center', justifyContent: 'center',
-      ...SHADOW.card,
-    },
-    globalPlayBtnActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-    title: { color: colors.text, fontSize: 24, fontWeight: '800', letterSpacing: -0.4 },
-    sub: { color: colors.textSub, fontSize: 14, marginTop: 2 },
+    globalPlayBtn: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+    globalPlayBtnActive: { backgroundColor: colors.primary },
+    title: { fontFamily: f.display, color: colors.text, fontSize: 32, lineHeight: 38, letterSpacing: -0.6 },
+    sub: { fontFamily: f.body, color: colors.textMuted, fontSize: 15, marginTop: 2 },
 
-    ayahCard: {
-      backgroundColor: colors.card, borderRadius: RADIUS.xl,
-      borderWidth: 1.5, borderColor: colors.cardBorder,
-      padding: 16, gap: 10, ...SHADOW.card,
-    },
-    ayahCardRead: { borderColor: `${colors.primary}66`, backgroundColor: colors.primaryBg },
+    ayahCard: { backgroundColor: colors.surface, borderRadius: RADIUS.lg, padding: 18, gap: 12 },
+    // Read ayahs step back a little instead of lighting up.
+    ayahCardRead: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.line },
     ayahHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     bmBtn: { padding: 6, alignItems: 'center', justifyContent: 'center' },
-    playBtn: {
-      width: 36, height: 36, borderRadius: 18,
-      backgroundColor: colors.primaryBg,
-      alignItems: 'center', justifyContent: 'center',
-      borderWidth: 1, borderColor: colors.cardBorder,
-    },
-    playBtnActive: { backgroundColor: `${colors.primary}18`, borderColor: colors.primary },
+    playBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
+    playBtnActive: { backgroundColor: colors.primaryBg },
 
-    arabic: {
-      color: colors.text, fontSize: 22, textAlign: 'right',
-      lineHeight: 40, writingDirection: 'rtl',
-    },
-    transliteration: {
-      color: colors.textMuted, fontSize: 12, fontStyle: 'italic', textAlign: 'center',
-    },
-    translation: { color: colors.textSub, fontSize: 13, lineHeight: 20 },
+    arabic: { color: colors.text, fontSize: 28, textAlign: 'right', lineHeight: 54, writingDirection: 'rtl' },
+    transliteration: { fontFamily: f.light, color: colors.textMuted, fontSize: 14, fontStyle: 'italic' },
+    translation: { fontFamily: f.body, color: colors.textSub, fontSize: 16, lineHeight: 24 },
 
-    markReadBtn: {
-      alignSelf: 'flex-start',
-      paddingHorizontal: 14, paddingVertical: 6,
-      borderRadius: RADIUS.full, borderWidth: 1,
-      borderColor: colors.primary, backgroundColor: colors.primaryBg,
-    },
-    markReadText: { color: colors.primary, fontSize: 12, fontWeight: '600' },
+    markReadBtn: { alignSelf: 'flex-start', paddingHorizontal: 16, height: 36, justifyContent: 'center', borderRadius: RADIUS.full, backgroundColor: colors.raised },
+    markReadText: { fontFamily: f.bold, color: colors.primary, fontSize: 13 },
 
     completeBtn: {
-      backgroundColor: colors.primary, borderRadius: RADIUS.xl,
-      paddingVertical: 17, alignItems: 'center', justifyContent: 'center',
-      flexDirection: 'row', gap: 8, marginTop: 8,
-      ...SHADOW.glow(colors.primary),
-      ...DEPTH.button,
+      backgroundColor: colors.primary, borderRadius: RADIUS.full, height: 56,
+      alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, marginTop: 8,
     },
-    completeBtnDim: { opacity: 0.7 },
-    completeBtnText: { color: colors.white, fontSize: 16, fontWeight: '700' },
-  }), [colors]);
+    completeBtnDim: { opacity: 0.6 },
+    completeBtnText: { fontFamily: f.bold, color: colors.onPrimary, fontSize: 17 },
+  }), [colors, f]);
 
   if (loading) {
     return (
@@ -349,7 +319,7 @@ export default function QuranReadingSession({ surahName, surahNumber, startAyah,
         onPress={handleComplete}
         onPressIn={() => setCompletePressed(true)}
         onPressOut={() => setCompletePressed(false)}
-        style={[styles.completeBtn, !allRead && styles.completeBtnDim, completePressed && DEPTH.buttonPressed]}
+        style={[styles.completeBtn, !allRead && styles.completeBtnDim, completePressed && { opacity: 0.85, transform: [{ scale: 0.985 }] }]}
       >
         <Text style={styles.completeBtnText}>{t('rs.complete')}</Text>
       </Pressable>

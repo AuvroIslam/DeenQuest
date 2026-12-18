@@ -1,4 +1,4 @@
-// ── App language (English / বাংলা) ───────────────────────────────────
+// ── App language: English, বাংলা, हिन्दी, اردو, Indonesia, العربية, فارسی ──
 //
 // One flat dictionary keyed by `screen.thing`. English is the source of truth:
 // `BN` is typed as Record<StringKey, string>, so a key added to English without
@@ -17,13 +17,37 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { AlarmTarget } from '../services/prayer-api';
+import { LOCALE_PACKS, type LocalePack } from './locales';
 
-export type Lang = 'en' | 'bn';
+export type Lang = 'en' | 'bn' | 'hi' | 'ur' | 'id' | 'ar' | 'fa';
 
 export const LANGUAGES: { id: Lang; label: string; native: string }[] = [
   { id: 'en', label: 'English', native: 'English' },
   { id: 'bn', label: 'Bangla', native: 'বাংলা' },
+  { id: 'hi', label: 'Hindi', native: 'हिन्दी' },
+  { id: 'ur', label: 'Urdu', native: 'اردو' },
+  { id: 'id', label: 'Indonesian', native: 'Bahasa Indonesia' },
+  { id: 'ar', label: 'Arabic', native: 'العربية' },
+  { id: 'fa', label: 'Persian', native: 'فارسی' },
 ];
+
+/** Languages written right to left; the whole layout mirrors for these. */
+export const RTL_LANGS: readonly Lang[] = ['ur', 'ar', 'fa'];
+export const isRTL = (lang: Lang) => RTL_LANGS.includes(lang);
+
+/**
+ * The Quran translation that goes with each UI language (AlQuran Cloud edition).
+ * Picking a language moves the Quran translation here, but only for someone
+ * still on the English default.
+ */
+export const QURAN_EDITION_FOR: Partial<Record<Lang, string>> = {
+  bn: 'bn.bengali',
+  hi: 'hi.hindi',
+  ur: 'ur.jalandhry',
+  id: 'id.indonesian',
+  ar: 'ar.muyassar',
+  fa: 'fa.makarem',
+};
 
 export const DEFAULT_LANG: Lang = 'en';
 export const LANG_KEY = '@deenquest/language';
@@ -35,6 +59,26 @@ const EN = {
   'common.days': 'days',
   'common.min': 'min',
 
+  // ── Tab bar ───────────────────────────────────────────────────────
+  'tab.today': 'Today',
+  'tab.quran': 'Quran',
+  'tab.salah': 'Salah',
+  'tab.profile': 'Profile',
+  'tab.feed': 'Feed',
+  'feed.readFull': 'Read full story',
+  'feed.swipeHint': 'Swipe up for the next story',
+  'feed.inShort': 'In short',
+  'feed.lesson': 'The lesson',
+  'feed.sources': 'Sources',
+  'feed.share': 'Share',
+  'feed.close': 'Close',
+  'feed.shareFooter': 'From the DeenQuest app',
+  'feed.pillar.quran': 'From the Quran',
+  'feed.pillar.hadith': 'Told by the Prophet ﷺ',
+  'feed.pillar.seerah': 'Seerah & Sahaba',
+  'feed.pillar.questions': 'Hard questions',
+  'feed.pillar.why': 'Why does Islam say',
+
   // ── Onboarding ────────────────────────────────────────────────────
   'ob.title1': 'Finish the Quran,\n5 minutes a day',
   'ob.sub1': 'Read or listen to a little every day and complete the whole Quran, one session at a time.',
@@ -43,8 +87,51 @@ const EN = {
   'ob.title3': 'Never Miss\na Prayer',
   'ob.sub3': 'Accurate salah times for your location, adhan reminders, and home-screen widgets.',
   'ob.next': 'Next',
-  'ob.start': 'Get Started',
+  'ob.start': 'Get started',
   'ob.skip': 'Skip',
+  'ob.s1Title': 'Finish the whole Quran',
+  'ob.s1Sub': 'A few ayahs a day, read or heard, until you reach the last page.',
+  'ob.s2Title': 'Pray every prayer on time',
+  'ob.s2Sub': 'Prayer times for where you are, with adhan reminders and alarms that ring.',
+  'ob.s3Title': 'Understand what you read',
+  'ob.s3Sub': 'Every ayah in Arabic, with its meaning and how to say it.',
+  'ob.setup': "Let's set up DeenQuest for you.",
+  'ob.continue': 'Continue',
+  'ob.back': 'Back',
+  'ob.stepLabel': 'Set up',
+  'ob.langQ': 'Which language do you read best?',
+  'ob.goalsQ': 'What do you want from DeenQuest?',
+  'ob.goalsSub': 'Choose as many as you like.',
+  'ob.goalQuran': 'Finish the whole Quran',
+  'ob.goalSalah': 'Pray every prayer on time',
+  'ob.goalMeaning': 'Understand what I read',
+  'ob.goalHabit': 'Build a daily habit',
+  'ob.minutesQ': 'How many minutes a day can you give the Quran?',
+  'ob.minutesUnit': 'minutes a day',
+  'ob.minutesEst': 'About {ayahs} ayahs a day. You finish the Quran in about {time}.',
+  'ob.time5': 'a year',
+  'ob.time10': '8½ months',
+  'ob.time15': '7 months',
+  'ob.locQ': 'Prayer times for where you are',
+  'ob.locSub': 'DeenQuest uses your location only to work out the five prayer times.',
+  'ob.locUse': 'Use my location',
+  'ob.locCity': 'Type my city instead',
+  'ob.locCityPh': 'City name',
+  'ob.locFind': 'Find',
+  'ob.locFailed': "We couldn't find that. Try the nearest big city.",
+  'ob.locGpsFailed': "Couldn't get your location. Check that location is on, or type your city.",
+  'ob.locDone': 'Prayer times set for {place}.',
+  'ob.notNow': 'Not now',
+  'ob.notifQ': 'Never miss a prayer',
+  'ob.notifSub': 'Allow notifications and DeenQuest tells you when each prayer begins.',
+  'ob.notifOn': 'Turn on notifications',
+  'ob.notifMockBody': 'Asr has begun. It ends at 5:05 PM.',
+  'ob.preparing': 'Preparing your plan…',
+  'ob.planTitle': 'Your plan is ready',
+  'ob.planBody': '{n} minutes of Quran a day. You finish the whole Quran in about {time}.',
+  'ob.planPrayer': 'Prayer times and reminders are set.',
+  'ob.planNoPrayer': 'You can set prayer times later from the Salah tab.',
+  'ob.savePlan': 'Save my plan',
 
   // ── Auth ──────────────────────────────────────────────────────────
   'auth.welcomeBack': 'Welcome back',
@@ -52,9 +139,9 @@ const EN = {
   'auth.name': 'Full name',
   'auth.email': 'Email address',
   'auth.password': 'Password',
-  'auth.signIn': 'Sign In',
-  'auth.signUp': 'Sign Up',
-  'auth.create': 'Create Account',
+  'auth.signIn': 'Sign in',
+  'auth.signUp': 'Sign up',
+  'auth.create': 'Create account',
   'auth.or': 'or',
   'auth.google': 'Continue with Google',
   'auth.noAccount': "Don't have an account?",
@@ -94,25 +181,25 @@ const EN = {
 
   // ── Home ──────────────────────────────────────────────────────────
   'home.salaam': 'Assalamu Alaikum',
-  'home.streak': 'STREAK',
+  'home.streak': 'Day streak',
   'home.xp': 'XP',
   'home.quranFinish': 'Quran Finish',
   'home.sessionOne': '1 session today',
   'home.sessionMany': '{n} sessions today',
   'home.readMore': 'Read a little more?',
-  'home.todaysReading': "Today's Reading",
-  'home.readMoreSub': 'You already read today — keep the momentum going.',
-  'home.readingSub': 'A few ayahs a day — finish the whole Quran.',
+  'home.todaysReading': "Today's reading",
+  'home.readMoreSub': 'You read today. A few more ayahs if you have the time.',
+  'home.readingSub': 'Read a few ayahs a day and finish the whole Quran.',
   'home.ayah': 'Ayah {n}',
-  'home.keepGoing': 'Keep Going',
-  'home.beginNow': 'Begin Now',
-  'home.endsAt': '{name} ENDS AT',
-  'home.remaining': '{time} remaining',
+  'home.keepGoing': 'Keep reading',
+  'home.beginNow': 'Start reading',
+  'home.endsAt': '{name} ends at',
+  'home.remaining': '{time} left to pray',
   'home.started': 'Started {time}',
-  'home.nextPrayer': 'NEXT PRAYER',
+  'home.nextPrayer': 'Next prayer',
   'home.in': 'in {time}',
   'home.prayerTimes': 'Prayer Times',
-  'home.setLocation': 'Set your location to see salah times',
+  'home.setLocation': 'Set your location to see prayer times.',
 
   // ── Quran reader ──────────────────────────────────────────────────
   'quran.title': 'Quran',
@@ -152,22 +239,22 @@ const EN = {
 
   // ── Salah ─────────────────────────────────────────────────────────
   'salah.title': 'Salah',
-  'salah.next': 'NEXT PRAYER',
-  'salah.nextTomorrow': 'NEXT PRAYER (TOMORROW)',
-  'salah.nowEnds': '{name} now · ends {time}',
+  'salah.next': 'Next prayer',
+  'salah.nextTomorrow': 'Next prayer, tomorrow',
+  'salah.nowEnds': '{name} until {time}',
   'salah.preferredUntil': 'Preferred until {time}',
   'salah.avoid': 'Avoid {from} – {to} ({reason})',
   'salah.in': 'in {time}',
   'salah.loadFailed': "Couldn't load prayer times.",
-  'salah.source': 'Times from Aladhan · {method}',
+  'salah.source': 'Times from Aladhan, {method}',
   'salah.alarmSetA11y': 'Alarm set for {name} at {time}',
   'salah.alarmSetForA11y': 'Set an alarm for {name}',
   'salah.alarmsA11y': '{name} alarms at {times}. Tap to change.',
-  'salah.tahajjudSub': 'Last third of the night · optional',
+  'salah.tahajjudSub': 'Optional. The last third of the night.',
   'salah.healthTitle': 'Your alarms may not ring',
   'salah.healthFix': 'Fix',
   'salah.reliability': 'Alarm reliability check',
-  'salah.locAuto': 'Follows you as you travel — prayer times update when you reach a new city.',
+  'salah.locAuto': 'Follows you as you travel. Prayer times update when you reach a new city.',
   'salah.locFixed': 'Fixed to the city you chose. Tap “Use my current location” to follow you as you travel.',
   // Discouraged (makruh) periods
   'makruh.sunrise': 'sunrise',
@@ -293,28 +380,28 @@ const EN = {
 
   // ── Profile ───────────────────────────────────────────────────────
   'pr.title': 'Profile',
-  'pr.subtitle': 'Keep going, keep growing',
+  'pr.subtitle': 'Your progress, plan and settings',
   'pr.myAccount': 'My Account',
   'pr.level': 'Level {n}',
-  'pr.badges': 'BADGES',
-  'pr.planTitle': 'Daily Plan',
-  'pr.planSub': 'Small steps, big rewards',
+  'pr.badges': 'Badges',
+  'pr.planTitle': 'Daily plan',
+  'pr.planSub': 'Minutes of Quran each day',
   'pr.perDay': 'min/day',
-  'pr.timeToFinish': 'Time to finish Quran',
+  'pr.timeToFinish': 'You finish the Quran in',
   'pr.atPace': 'at your current pace',
   'pr.settings': 'Settings',
-  'pr.darkMode': 'Dark Mode',
-  'pr.haptics': 'Haptic Feedback',
+  'pr.darkMode': 'Dark mode',
+  'pr.haptics': 'Vibration on tap',
   'pr.translation': 'Translation',
   'pr.translationPicker': 'Translation Language',
   'pr.language': 'Language',
   'pr.languagePicker': 'App Language',
-  'pr.privacy': 'Privacy Policy',
-  'pr.yourBadges': 'Your Badges',
+  'pr.privacy': 'Privacy policy',
+  'pr.yourBadges': 'Badges',
   'pr.bookmarks': 'Bookmarks',
   'pr.viewAll': 'View all  ›',
   'pr.showLess': 'Show less',
-  'pr.noBookmarks': 'No bookmarks yet — save an ayah while reading.',
+  'pr.noBookmarks': 'No bookmarks yet. Tap the bookmark on any ayah while you read.',
   'pr.signOut': 'Sign Out',
   'pr.signOutQ': 'Sign Out?',
   'pr.signOutBody': "You'll need to sign in again to access your progress and streak.",
@@ -330,7 +417,7 @@ const EN = {
   'pr.deleteWrongPassword': 'That password is not correct.',
   'pr.deleteTooMany': 'Too many attempts. Try again in a few minutes.',
   'pr.deleteOffline': 'No connection. Try again once you are online.',
-  'pr.deleteCancelled': 'Cancelled — nothing was deleted.',
+  'pr.deleteCancelled': 'Cancelled. Nothing was deleted.',
   'pr.deleteFailed': 'Could not delete the account. Please try again.',
   // Levels
   'level.1': 'Seeker',
@@ -372,6 +459,25 @@ const BN: Record<StringKey, string> = {
   'common.days': 'দিন',
   'common.min': 'মিনিট',
 
+  'tab.today': 'আজ',
+  'tab.quran': 'কুরআন',
+  'tab.salah': 'সালাত',
+  'tab.profile': 'প্রোফাইল',
+  'tab.feed': 'ফিড',
+  'feed.readFull': 'পুরো গল্প পড়ুন',
+  'feed.swipeHint': 'পরের গল্পের জন্য উপরে সোয়াইপ করুন',
+  'feed.inShort': 'সংক্ষেপে',
+  'feed.lesson': 'শিক্ষা',
+  'feed.sources': 'সূত্র',
+  'feed.share': 'শেয়ার',
+  'feed.close': 'বন্ধ করুন',
+  'feed.shareFooter': 'DeenQuest অ্যাপ থেকে',
+  'feed.pillar.quran': 'কুরআন থেকে',
+  'feed.pillar.hadith': 'নবী ﷺ বলেছেন',
+  'feed.pillar.seerah': 'সীরাহ ও সাহাবা',
+  'feed.pillar.questions': 'কঠিন প্রশ্ন',
+  'feed.pillar.why': 'ইসলাম কেন বলে',
+
   'ob.title1': 'দিনে ৫ মিনিটে\nকুরআন খতম করুন',
   'ob.sub1': 'প্রতিদিন একটু পড়ুন বা শুনুন — এক সেশন করে পুরো কুরআন শেষ করুন।',
   'ob.title2': 'পড়ুন, শুনুন\nও বুঝুন',
@@ -381,6 +487,49 @@ const BN: Record<StringKey, string> = {
   'ob.next': 'পরবর্তী',
   'ob.start': 'শুরু করুন',
   'ob.skip': 'এড়িয়ে যান',
+  'ob.s1Title': 'পুরো কুরআন খতম করুন',
+  'ob.s1Sub': 'প্রতিদিন কয়েকটি আয়াত পড়ুন বা শুনুন, শেষ পৃষ্ঠা পর্যন্ত।',
+  'ob.s2Title': 'প্রতিটি নামাজ সময়মতো',
+  'ob.s2Sub': 'আপনার অবস্থানের নামাজের সময়, আজানের রিমাইন্ডার আর এমন অ্যালার্ম যা বাজবেই।',
+  'ob.s3Title': 'যা পড়ছেন তা বুঝুন',
+  'ob.s3Sub': 'প্রতিটি আয়াত আরবিতে, অর্থ ও উচ্চারণসহ।',
+  'ob.setup': 'চলুন, আপনার জন্য DeenQuest সাজাই।',
+  'ob.continue': 'এগিয়ে যান',
+  'ob.back': 'পেছনে',
+  'ob.stepLabel': 'সেটআপ',
+  'ob.langQ': 'কোন ভাষায় পড়তে সবচেয়ে সুবিধা?',
+  'ob.goalsQ': 'DeenQuest থেকে কী চান?',
+  'ob.goalsSub': 'যতগুলো ইচ্ছা বেছে নিন।',
+  'ob.goalQuran': 'পুরো কুরআন খতম করা',
+  'ob.goalSalah': 'প্রতিটি নামাজ সময়মতো পড়া',
+  'ob.goalMeaning': 'যা পড়ি তা বোঝা',
+  'ob.goalHabit': 'প্রতিদিনের অভ্যাস গড়া',
+  'ob.minutesQ': 'প্রতিদিন কুরআনের জন্য কত মিনিট দিতে পারবেন?',
+  'ob.minutesUnit': 'মিনিট প্রতিদিন',
+  'ob.minutesEst': 'দিনে প্রায় {ayahs}টি আয়াত। প্রায় {time}ে কুরআন খতম হবে।',
+  'ob.time5': 'এক বছর',
+  'ob.time10': 'সাড়ে আট মাস',
+  'ob.time15': 'সাত মাস',
+  'ob.locQ': 'আপনার এলাকার নামাজের সময়',
+  'ob.locSub': 'DeenQuest আপনার অবস্থান শুধু পাঁচ ওয়াক্ত নামাজের সময় বের করতে ব্যবহার করে।',
+  'ob.locUse': 'আমার অবস্থান ব্যবহার করুন',
+  'ob.locCity': 'বরং শহরের নাম লিখি',
+  'ob.locCityPh': 'শহরের নাম',
+  'ob.locFind': 'খুঁজুন',
+  'ob.locFailed': 'জায়গাটি পাওয়া যায়নি। কাছের বড় শহরের নাম লিখে দেখুন।',
+  'ob.locGpsFailed': 'আপনার অবস্থান পাওয়া যায়নি। লোকেশন চালু আছে কিনা দেখুন, অথবা শহরের নাম লিখুন।',
+  'ob.locDone': '{place}-এর নামাজের সময় ঠিক করা হয়েছে।',
+  'ob.notNow': 'এখন নয়',
+  'ob.notifQ': 'কোনো নামাজ যেন না ছোটে',
+  'ob.notifSub': 'নোটিফিকেশন চালু করুন, প্রতিটি নামাজের সময় শুরু হলে DeenQuest জানাবে।',
+  'ob.notifOn': 'নোটিফিকেশন চালু করুন',
+  'ob.notifMockBody': 'আসরের সময় শুরু হয়েছে। শেষ হবে বিকেল ৫:০৫-এ।',
+  'ob.preparing': 'আপনার পরিকল্পনা তৈরি হচ্ছে…',
+  'ob.planTitle': 'আপনার পরিকল্পনা তৈরি',
+  'ob.planBody': 'দিনে {n} মিনিট কুরআন। প্রায় {time}ে পুরো কুরআন খতম হবে।',
+  'ob.planPrayer': 'নামাজের সময় ও রিমাইন্ডার ঠিক করা হয়েছে।',
+  'ob.planNoPrayer': 'নামাজের সময় পরে সালাত ট্যাব থেকে ঠিক করতে পারবেন।',
+  'ob.savePlan': 'পরিকল্পনা সংরক্ষণ করুন',
 
   'auth.welcomeBack': 'আবার স্বাগতম',
   'auth.createTagline': 'আপনার অ্যাকাউন্ট তৈরি করুন',
@@ -432,11 +581,11 @@ const BN: Record<StringKey, string> = {
   'home.sessionMany': 'আজ {n}টি সেশন',
   'home.readMore': 'আরেকটু পড়বেন?',
   'home.todaysReading': 'আজকের পড়া',
-  'home.readMoreSub': 'আজ আপনি পড়ে ফেলেছেন — ধারাটা ধরে রাখুন।',
-  'home.readingSub': 'দিনে কয়েকটি আয়াত — পুরো কুরআন শেষ করুন।',
+  'home.readMoreSub': 'আজ আপনি পড়েছেন। সময় থাকলে আরও কয়েকটি আয়াত পড়ুন।',
+  'home.readingSub': 'দিনে কয়েকটি আয়াত পড়ে পুরো কুরআন শেষ করুন।',
   'home.ayah': 'আয়াত {n}',
-  'home.keepGoing': 'চালিয়ে যান',
-  'home.beginNow': 'শুরু করুন',
+  'home.keepGoing': 'আরও পড়ুন',
+  'home.beginNow': 'পড়া শুরু করুন',
   'home.endsAt': '{name} শেষ হবে',
   'home.remaining': 'আর {time} বাকি',
   'home.started': 'শুরু হয়েছে {time}',
@@ -481,20 +630,20 @@ const BN: Record<StringKey, string> = {
   'salah.title': 'নামাজ',
   'salah.next': 'পরবর্তী নামাজ',
   'salah.nextTomorrow': 'পরবর্তী নামাজ (আগামীকাল)',
-  'salah.nowEnds': '{name} চলছে · শেষ {time}',
+  'salah.nowEnds': '{name} চলছে, শেষ {time}',
   'salah.preferredUntil': '{time} পর্যন্ত উত্তম',
   'salah.avoid': '{from} – {to} বিরত থাকুন ({reason})',
   'salah.in': '{time} পরে',
   'salah.loadFailed': 'নামাজের সময় লোড করা যায়নি।',
-  'salah.source': 'সময়সূচি Aladhan থেকে · {method}',
+  'salah.source': 'সময়সূচি Aladhan থেকে, {method}',
   'salah.alarmSetA11y': '{name}-এর অ্যালার্ম {time}-এ সেট করা আছে',
   'salah.alarmSetForA11y': '{name}-এর জন্য অ্যালার্ম দিন',
   'salah.alarmsA11y': '{name}-এর অ্যালার্ম {times}-এ। বদলাতে চাপুন।',
-  'salah.tahajjudSub': 'রাতের শেষ তৃতীয়াংশ · ঐচ্ছিক',
+  'salah.tahajjudSub': 'ঐচ্ছিক। রাতের শেষ তৃতীয়াংশ।',
   'salah.healthTitle': 'আপনার অ্যালার্ম হয়তো বাজবে না',
   'salah.healthFix': 'ঠিক করুন',
   'salah.reliability': 'অ্যালার্ম ঠিকমতো বাজবে কি না দেখুন',
-  'salah.locAuto': 'আপনি যেখানে যান সঙ্গে থাকে — নতুন শহরে পৌঁছালে নামাজের সময় নিজে থেকেই বদলে যাবে।',
+  'salah.locAuto': 'আপনি যেখানে যান সঙ্গে থাকে। নতুন শহরে পৌঁছালে নামাজের সময় নিজে থেকেই বদলে যাবে।',
   'salah.locFixed': 'আপনার বেছে নেওয়া শহরে স্থির। ভ্রমণের সময় সঙ্গে রাখতে “আমার বর্তমান অবস্থান ব্যবহার করুন” চাপুন।',
   'makruh.sunrise': 'সূর্যোদয়',
   'makruh.zenith': 'মধ্যাহ্নের সূর্য',
@@ -612,14 +761,14 @@ const BN: Record<StringKey, string> = {
   'rel.later': 'পরে',
 
   'pr.title': 'প্রোফাইল',
-  'pr.subtitle': 'চালিয়ে যান, এগিয়ে যান',
+  'pr.subtitle': 'আপনার অগ্রগতি, পরিকল্পনা ও সেটিংস',
   'pr.myAccount': 'আমার অ্যাকাউন্ট',
   'pr.level': 'লেভেল {n}',
   'pr.badges': 'ব্যাজ',
   'pr.planTitle': 'দৈনিক পরিকল্পনা',
-  'pr.planSub': 'ছোট পদক্ষেপ, বড় প্রতিদান',
+  'pr.planSub': 'প্রতিদিন কত মিনিট কুরআন',
   'pr.perDay': 'মিনিট/দিন',
-  'pr.timeToFinish': 'কুরআন খতমে বাকি সময়',
+  'pr.timeToFinish': 'কুরআন খতম হবে',
   'pr.atPace': 'আপনার বর্তমান গতিতে',
   'pr.settings': 'সেটিংস',
   'pr.darkMode': 'ডার্ক মোড',
@@ -629,11 +778,11 @@ const BN: Record<StringKey, string> = {
   'pr.language': 'ভাষা',
   'pr.languagePicker': 'অ্যাপের ভাষা',
   'pr.privacy': 'গোপনীয়তা নীতি',
-  'pr.yourBadges': 'আপনার ব্যাজ',
+  'pr.yourBadges': 'ব্যাজ',
   'pr.bookmarks': 'বুকমার্ক',
   'pr.viewAll': 'সব দেখুন  ›',
   'pr.showLess': 'কম দেখুন',
-  'pr.noBookmarks': 'এখনো কোনো বুকমার্ক নেই — পড়ার সময় আয়াত সেভ করুন।',
+  'pr.noBookmarks': 'এখনো কোনো বুকমার্ক নেই। পড়ার সময় আয়াত সেভ করুন।',
   'pr.signOut': 'লগ আউট',
   'pr.signOutQ': 'লগ আউট করবেন?',
   'pr.signOutBody': 'আপনার অগ্রগতি ও স্ট্রিক দেখতে আবার সাইন ইন করতে হবে।',
@@ -649,7 +798,7 @@ const BN: Record<StringKey, string> = {
   'pr.deleteWrongPassword': 'পাসওয়ার্ডটি সঠিক নয়।',
   'pr.deleteTooMany': 'অনেকবার চেষ্টা হয়েছে। কয়েক মিনিট পর আবার চেষ্টা করুন।',
   'pr.deleteOffline': 'ইন্টারনেট সংযোগ নেই। অনলাইনে এসে আবার চেষ্টা করুন।',
-  'pr.deleteCancelled': 'বাতিল হয়েছে — কিছুই মোছা হয়নি।',
+  'pr.deleteCancelled': 'বাতিল হয়েছে। কিছুই মোছা হয়নি।',
   'pr.deleteFailed': 'অ্যাকাউন্ট মোছা যায়নি। আবার চেষ্টা করুন।',
   'level.1': 'অন্বেষী',
   'level.2': 'শিক্ষার্থী',
@@ -679,13 +828,13 @@ const BN: Record<StringKey, string> = {
   'widget.noPrayer': 'নামাজ নয় {from} – {to} · {reason}',
 };
 
-const STRINGS: Record<Lang, Record<StringKey, string>> = { en: EN, bn: BN };
+// Bangla lives in this file; the other languages come from ./locales.
 
 export type TVars = Record<string, string | number>;
 
 /** Look up a key and fill in `{placeholders}`. */
 export function translate(lang: Lang, key: StringKey, vars?: TVars): string {
-  const template = STRINGS[lang]?.[key] ?? EN[key];
+  const template = packFor(lang)?.strings[key] ?? EN[key];
   if (!vars) return template;
   return template.replace(/\{(\w+)\}/g, (whole, name) =>
     name in vars ? String(vars[name]) : whole,
@@ -702,6 +851,14 @@ const PRAYER_NAMES_BN: Record<AlarmTarget, string> = {
   Isha: 'এশা',
 };
 
+const BN_PACK: LocalePack = { strings: BN, prayers: PRAYER_NAMES_BN, units: ['ঘণ্টা', 'মিনিট'] };
+
+function packFor(lang: Lang): LocalePack | undefined {
+  if (lang === 'bn') return BN_PACK;
+  if (lang === 'en') return undefined;
+  return LOCALE_PACKS[lang];
+}
+
 /**
  * "45 min", "1 h 15 min" / "45 মিনিট", "1 ঘণ্টা 15 মিনিট". Long offsets read
  * far better broken into hours: "135 min after Dhuhr starts" makes the reader
@@ -710,28 +867,28 @@ const PRAYER_NAMES_BN: Record<AlarmTarget, string> = {
 export function formatDuration(lang: Lang, minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  const [H, M] = lang === 'bn' ? ['ঘণ্টা', 'মিনিট'] : ['h', 'min'];
+  const [H, M] = packFor(lang)?.units ?? ['h', 'min'];
   if (h === 0) return `${m} ${M}`;
   return m === 0 ? `${h} ${H}` : `${h} ${H} ${m} ${M}`;
 }
 
 export function prayerName(lang: Lang, name: AlarmTarget): string {
-  return lang === 'bn' ? PRAYER_NAMES_BN[name] : name;
+  return packFor(lang)?.prayers[name] ?? name;
 }
 
 /**
- * Bangla has no case distinction, so an uppercase label ("NEXT PRAYER") must
+ * Only Latin scripts have case, so an uppercase label ("NEXT PRAYER") must
  * not be run through toUpperCase() blindly — it does nothing there, and on
  * Latin text the caller wants it. This keeps that decision in one place.
  */
 export function upper(lang: Lang, text: string): string {
-  return lang === 'bn' ? text : text.toUpperCase();
+  return lang === 'en' || lang === 'id' ? text.toUpperCase() : text;
 }
 
 export async function loadLanguage(): Promise<Lang> {
   try {
     const raw = await AsyncStorage.getItem(LANG_KEY);
-    return raw === 'bn' || raw === 'en' ? raw : DEFAULT_LANG;
+    return LANGUAGES.some((l) => l.id === raw) ? (raw as Lang) : DEFAULT_LANG;
   } catch {
     return DEFAULT_LANG;
   }

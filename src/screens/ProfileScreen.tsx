@@ -4,6 +4,7 @@ import {
   TrendingUp, Trophy, Vibrate, Zap,
 } from 'lucide-react-native';
 import React, { useCallback, useMemo, useState } from 'react';
+import { SlideUp } from '../components/SlideUp';
 import {
   ActivityIndicator, FlatList, Image, ImageBackground, Linking, Modal, Pressable,
   ScrollView, StyleSheet, Switch, Text, TextInput, View,
@@ -25,7 +26,7 @@ import { deleteAllUserData, getBookmarks, getUserProfile, updateUserPlan } from 
 import { getSurahList } from '../services/quran-api';
 import { TRANSLATION_OPTIONS } from '../lib/translations';
 import { triggerHaptic } from '../lib/haptics';
-import { DEPTH, RADIUS, SHADOW, type AppColors } from '../theme';
+import { DEPTH, fontsFor, RADIUS, type AppColors } from '../theme';
 import { AYAHS_PER_SESSION, Bookmark as BookmarkType, normalizeTimePerDay, QuranProgress, TimePerDay } from '../types';
 
 interface Profile {
@@ -44,21 +45,17 @@ function getLevel(xp: number) {
   return { level: 6, title: 'level.6' as const, next: Infinity };
 }
 
-/**
- * The 3D lower edge of DEPTH.button, in the destructive hue.
- *
- * DEPTH.button hardcodes the purple #5B21B6, which under a red face reads as a
- * mistake rather than as depth. Same shape, same language, red-800 edge.
- */
-const DANGER_DEPTH = { borderBottomWidth: 4, borderBottomColor: '#991B1B' };
+/** The design is flat now; kept as a no-op until the Profile redesign removes it. */
+const DANGER_DEPTH = { borderBottomWidth: 0 };
 
+// Earthy, muted badge hues that sit with saffron instead of fighting it.
 const BADGES = [
-  { id: 'first', label: 'badge.first' as const, icon: Star, color: '#7C3AED', xpRequired: 10 },
-  { id: 'streak_3', label: 'badge.streak3' as const, icon: TrendingUp, color: '#FF6B35', streakRequired: 3 },
-  { id: 'xp_100', label: 'badge.xp100' as const, icon: Trophy, color: '#F59E0B', xpRequired: 100 },
-  { id: 'streak_7', label: 'badge.streak7' as const, icon: Shield, color: '#DC2626', streakRequired: 7 },
-  { id: 'xp_500', label: 'badge.xp500' as const, icon: Crown, color: '#6D28D9', xpRequired: 500 },
-  { id: 'streak_30', label: 'badge.streak30' as const, icon: Medal, color: '#059669', streakRequired: 30 },
+  { id: 'first', label: 'badge.first' as const, icon: Star, color: '#E3A33B', xpRequired: 10 },
+  { id: 'streak_3', label: 'badge.streak3' as const, icon: TrendingUp, color: '#D9634C', streakRequired: 3 },
+  { id: 'xp_100', label: 'badge.xp100' as const, icon: Trophy, color: '#C9A15A', xpRequired: 100 },
+  { id: 'streak_7', label: 'badge.streak7' as const, icon: Shield, color: '#B8573F', streakRequired: 7 },
+  { id: 'xp_500', label: 'badge.xp500' as const, icon: Crown, color: '#8FA6B8', xpRequired: 500 },
+  { id: 'streak_30', label: 'badge.streak30' as const, icon: Medal, color: '#7FB08A', streakRequired: 30 },
 ];
 
 export default function ProfileScreen() {
@@ -67,7 +64,7 @@ export default function ProfileScreen() {
     isDark, colors, toggleTheme, translationId, setTranslationId,
     hapticsEnabled, toggleHaptics, lang, setLang, t,
   } = useTheme();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const styles = useMemo(() => makeStyles(colors, lang), [colors, lang]);
   const insets = useSafeAreaInsets();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -246,7 +243,11 @@ export default function ProfileScreen() {
           <>
             {/* Profile card */}
             <View style={styles.profileCard}>
-              <Image source={require('../../elementsApp/achievement-removebg-preview.png')} style={styles.avatar} />
+              <View style={styles.avatar}>
+                <Text style={styles.avatarInitial}>
+                  {(user?.displayName ?? user?.email ?? '?').trim().charAt(0).toUpperCase()}
+                </Text>
+              </View>
               <View style={styles.profileInfo}>
                 <Text style={styles.displayName}>{user?.displayName ?? user?.email?.split('@')[0] ?? t('pr.myAccount')}</Text>
                 <View style={styles.levelRow}>
@@ -265,14 +266,14 @@ export default function ProfileScreen() {
 
             {/* Stats */}
             <View style={styles.statsRow}>
-              <StatChip value={streak} label={t('home.streak')} accent="#FF6B35" icon={<Flame size={18} color="#FF6B35" fill="#FF6B35" />} styles={styles} />
-              <StatChip value={xp} label={t('home.xp')} accent={colors.primary} icon={<Zap size={18} color={colors.primary} fill={colors.primary} />} styles={styles} />
-              <StatChip value={earnedBadges.length} label={t('pr.badges')} accent="#6366F1" icon={<Medal size={18} color="#6366F1" />} styles={styles} />
+              <StatChip value={streak} label={t('home.streak')} icon={<Flame size={18} color={colors.primary} fill={colors.primary} />} styles={styles} />
+              <StatChip value={xp} label={t('home.xp')} icon={<Zap size={18} color={colors.primary} fill={colors.primary} />} styles={styles} />
+              <StatChip value={earnedBadges.length} label={t('pr.badges')} icon={<Medal size={18} color={colors.primary} />} styles={styles} />
             </View>
 
             {/* Daily plan */}
             <View style={styles.planSection}>
-              <ImageBackground source={require('../../elementsApp/ayahbg3.jpeg')} style={styles.planCard} imageStyle={styles.planCardImage}>
+              <View style={styles.planCard}>
                 <View style={styles.planOverlay}>
                   <View>
                     <Text style={styles.planTitle}>{t('pr.planTitle')}</Text>
@@ -292,7 +293,7 @@ export default function ProfileScreen() {
                     })}
                   </View>
                 </View>
-              </ImageBackground>
+              </View>
             </View>
 
             {timeRemaining && (
@@ -310,7 +311,8 @@ export default function ProfileScreen() {
             {/* Settings */}
             <View style={styles.sectionWrap}>
               <Text style={styles.sectionTitle}>{t('pr.settings')}</Text>
-              <View style={styles.settingCard}>
+              <View style={styles.settingGroup}>
+              <View style={[styles.settingCard, styles.settingCardFirst]}>
                 <View style={styles.settingRow}>
                   <View style={styles.settingLeft}>
                     {isDark ? <Moon size={18} color={colors.primary} /> : <Sun size={18} color={colors.primary} />}
@@ -366,6 +368,7 @@ export default function ProfileScreen() {
                   <ChevronRight size={16} color={colors.textMuted} />
                 </Pressable>
               </View>
+              </View>
             </View>
 
             {/* Badges */}
@@ -419,7 +422,7 @@ export default function ProfileScreen() {
                             <Bookmark size={18} color={colors.primary} fill={`${colors.primary}20`} />
                           </View>
                           <View style={{ flex: 1 }}>
-                            <Text style={styles.bmTitle}>{bm.surahName ? `${bm.surahName} · ${bm.verseKey}` : bm.verseKey}</Text>
+                            <Text style={styles.bmTitle}>{bm.surahName ? `${bm.surahName}, ${bm.verseKey}` : bm.verseKey}</Text>
                             {open && !!bm.arabic && <Text style={styles.bmArabic}>{bm.arabic}</Text>}
                             {open && !!bm.translation && <Text style={styles.bmTranslation} numberOfLines={4}>"{bm.translation}"</Text>}
                           </View>
@@ -450,10 +453,10 @@ export default function ProfileScreen() {
         )}
 
         {/* Translation picker */}
-        <Modal visible={showTranslationPicker} transparent animationType="slide" onRequestClose={() => setShowTranslationPicker(false)}>
+        <Modal visible={showTranslationPicker} transparent animationType="none" onRequestClose={() => setShowTranslationPicker(false)}>
           <Pressable style={styles.translationModalOverlay} onPress={() => setShowTranslationPicker(false)}>
             {/* Inset keeps the last row clear of the gesture bar / nav buttons. */}
-            <View style={[styles.modalSheet, { paddingBottom: Math.max(24, insets.bottom + 12) }]}>
+            <SlideUp style={[styles.modalSheet, { paddingBottom: Math.max(24, insets.bottom + 12) }]}>
               <Text style={styles.modalSheetTitle}>{t('pr.translationPicker')}</Text>
               <FlatList
                 data={TRANSLATION_OPTIONS}
@@ -468,7 +471,7 @@ export default function ProfileScreen() {
                   </Pressable>
                 )}
               />
-            </View>
+            </SlideUp>
           </Pressable>
         </Modal>
 
@@ -490,9 +493,9 @@ export default function ProfileScreen() {
         </Modal>
 
         {/* App language */}
-        <Modal visible={showLanguagePicker} transparent animationType="slide" onRequestClose={() => setShowLanguagePicker(false)}>
+        <Modal visible={showLanguagePicker} transparent animationType="none" onRequestClose={() => setShowLanguagePicker(false)}>
           <Pressable style={styles.translationModalOverlay} onPress={() => setShowLanguagePicker(false)}>
-            <View style={[styles.modalSheet, { paddingBottom: Math.max(24, insets.bottom + 12) }]}>
+            <SlideUp style={[styles.modalSheet, { paddingBottom: Math.max(24, insets.bottom + 12) }]}>
               <Text style={styles.modalSheetTitle}>{t('pr.languagePicker')}</Text>
               {LANGUAGES.map((l) => (
                 <Pressable
@@ -506,7 +509,7 @@ export default function ProfileScreen() {
                   {l.id === lang && <Check size={16} color={colors.primary} />}
                 </Pressable>
               ))}
-            </View>
+            </SlideUp>
           </Pressable>
         </Modal>
 
@@ -572,164 +575,151 @@ export default function ProfileScreen() {
   );
 }
 
-function StatChip({ value, label, accent, icon, styles }: {
-  value: number; label: string; accent: string; icon: React.ReactNode; styles: ReturnType<typeof makeStyles>;
+function StatChip({ value, label, icon, styles }: {
+  value: number; label: string; icon: React.ReactNode; styles: ReturnType<typeof makeStyles>;
 }) {
   return (
     <View style={styles.statChip}>
-      <View style={[styles.statAccentBar, { backgroundColor: accent }]} />
-      <View style={[styles.statIconWrap, { backgroundColor: `${accent}18` }]}>{icon}</View>
+      <View style={styles.statIconWrap}>{icon}</View>
       <Text style={styles.statValue}>{value}</Text>
       <Text style={styles.statLabel}>{label}</Text>
     </View>
   );
 }
 
-function makeStyles(colors: AppColors) {
+function makeStyles(colors: AppColors, lang: string) {
+  const f = fontsFor(lang);
+  const flatBtn = { width: '100%' as const, height: 54, borderRadius: RADIUS.full, alignItems: 'center' as const, justifyContent: 'center' as const };
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.bg },
-    scroll: { paddingBottom: 100 },
-    header: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16 },
-    title: { color: colors.text, fontSize: 28, fontWeight: '800', letterSpacing: -0.5 },
-    subtitle: { color: colors.textSub, fontSize: 13, marginTop: 2 },
+    scroll: { paddingBottom: 32 },
+    header: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 14 },
+    title: { fontFamily: f.display, fontSize: 40, lineHeight: 46, color: colors.text, letterSpacing: -0.8 },
+    subtitle: { fontFamily: f.body, fontSize: 15, color: colors.textMuted, marginTop: 2 },
 
     profileCard: {
-      flexDirection: 'row', alignItems: 'center', gap: 14,
-      marginHorizontal: 16, marginBottom: 16,
-      backgroundColor: colors.card, borderRadius: RADIUS.xl, padding: 16,
-      borderWidth: 1.5, borderColor: colors.cardBorder, ...SHADOW.card,
+      flexDirection: 'row', alignItems: 'center', gap: 16,
+      marginHorizontal: 20, marginBottom: 12,
+      backgroundColor: colors.surface, borderRadius: RADIUS.lg, padding: 18,
     },
-    avatar: { width: 80, height: 80, resizeMode: 'contain' },
-    profileInfo: { flex: 1, gap: 5 },
-    displayName: { color: colors.text, fontSize: 18, fontWeight: '800' },
+    avatar: {
+      width: 64, height: 64, borderRadius: 32, backgroundColor: colors.primary,
+      alignItems: 'center', justifyContent: 'center',
+    },
+    avatarInitial: { color: colors.onPrimary, fontFamily: f.display, fontSize: 28 },
+    profileInfo: { flex: 1, gap: 6 },
+    displayName: { fontFamily: f.displayBold, fontSize: 22, color: colors.text },
     levelRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    levelBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.primary, paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADIUS.full },
-    levelBadgeText: { color: colors.white, fontSize: 11, fontWeight: '700' },
-    levelTitle: { color: colors.textSub, fontSize: 13, fontWeight: '600' },
-    xpBarBg: { height: 8, backgroundColor: colors.primaryBg, borderRadius: RADIUS.full, overflow: 'hidden', marginTop: 2 },
+    levelBadge: {
+      flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.primary,
+      paddingHorizontal: 10, paddingVertical: 3, borderRadius: RADIUS.full,
+    },
+    levelBadgeText: { fontFamily: f.bold, fontSize: 12, color: colors.onPrimary },
+    levelTitle: { fontFamily: f.semi, fontSize: 14, color: colors.textSub },
+    xpBarBg: { height: 6, backgroundColor: colors.raised, borderRadius: RADIUS.full, overflow: 'hidden', marginTop: 2 },
     xpBarFill: { height: '100%', backgroundColor: colors.primary, borderRadius: RADIUS.full },
-    xpLabel: { color: colors.primary, fontSize: 11, fontWeight: '600' },
+    xpLabel: { fontFamily: f.semi, fontSize: 12, color: colors.textMuted },
 
-    statsRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginBottom: 16 },
-    statChip: {
-      flex: 1, alignItems: 'center', gap: 4, borderRadius: RADIUS.lg, paddingVertical: 14, paddingBottom: 12,
-      backgroundColor: colors.card, borderWidth: 1.5, borderColor: colors.cardBorder, overflow: 'hidden', ...SHADOW.card,
+    statsRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, marginBottom: 24 },
+    statChip: { flex: 1, alignItems: 'center', gap: 2, borderRadius: RADIUS.lg, paddingVertical: 16, backgroundColor: colors.surface },
+    statIconWrap: { height: 26, alignItems: 'center', justifyContent: 'center' },
+    statValue: { fontFamily: f.display, fontSize: 24, color: colors.text },
+    statLabel: { fontFamily: f.body, fontSize: 13, color: colors.textMuted, textAlign: 'center' },
+
+    planSection: { paddingHorizontal: 20, marginBottom: 12 },
+    planCard: { borderRadius: RADIUS.lg, overflow: 'hidden', backgroundColor: colors.surface },
+    planOverlay: { padding: 20, gap: 16 },
+    planTitle: { fontFamily: f.displayBold, fontSize: 20, color: colors.text },
+    planSub: { fontFamily: f.body, fontSize: 14, color: colors.textMuted, marginTop: 2 },
+    planGoals: { flexDirection: 'row', gap: 10 },
+    planGoalItem: {
+      flex: 1, alignItems: 'center', gap: 2, paddingVertical: 12, borderRadius: RADIUS.md,
+      backgroundColor: colors.raised, borderWidth: 1.5, borderColor: 'transparent',
     },
-    statAccentBar: { position: 'absolute', top: 0, left: 0, right: 0, height: 3 },
-    statIconWrap: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
-    statValue: { color: colors.text, fontSize: 18, fontWeight: '800' },
-    statLabel: { color: colors.textMuted, fontSize: 10, fontWeight: '600', textAlign: 'center', letterSpacing: 0.8 },
+    planGoalActive: { backgroundColor: colors.primaryBg, borderColor: colors.primary },
+    planGoalNumber: { fontFamily: f.display, fontSize: 24, color: colors.text, textAlign: 'center' },
+    planGoalLabel: { fontFamily: f.semi, fontSize: 13, color: colors.textSub, textAlign: 'center' },
+    planGoalSub: { fontFamily: f.body, fontSize: 12, color: colors.textMuted, textAlign: 'center' },
 
-    planSection: { paddingHorizontal: 16, marginBottom: 24 },
-    planCard: { borderRadius: RADIUS.xl, overflow: 'hidden', minHeight: 150 },
-    planCardImage: { borderRadius: RADIUS.xl, opacity: 0.7 },
-    planOverlay: { flex: 1, backgroundColor: 'rgba(80,30,140,0.72)', borderRadius: RADIUS.xl, padding: 18, gap: 16 },
-    planTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
-    planSub: { color: 'rgba(255,255,255,0.75)', fontSize: 12, marginTop: 1 },
-    planGoals: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
-    planGoalItem: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 10, borderRadius: RADIUS.lg, borderWidth: 1, borderColor: 'transparent' },
-    planGoalActive: { backgroundColor: 'rgba(255,255,255,0.15)', borderColor: 'rgba(255,255,255,0.3)' },
-    planGoalNumber: { color: '#FFFFFF', fontSize: 18, fontWeight: '800', textAlign: 'center' },
-    planGoalLabel: { color: 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: '700', textAlign: 'center' },
-    planGoalSub: { color: 'rgba(255,255,255,0.65)', fontSize: 10, textAlign: 'center' },
+    timeRemainingCard: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: RADIUS.lg, padding: 22 },
+    timeRemainingContent: { alignItems: 'center', gap: 2 },
+    timeRemainingLabel: { fontFamily: f.semi, fontSize: 14, color: colors.textMuted },
+    timeRemainingValue: { fontFamily: f.display, fontSize: 32, color: colors.primary },
+    timeRemainingSub: { fontFamily: f.body, fontSize: 13, color: colors.textSub },
 
-    timeRemainingCard: {
-      alignItems: 'center',
-      backgroundColor: colors.card,
-      borderRadius: RADIUS.xl,
-      padding: 24,
-      borderWidth: 1.5,
-      borderColor: colors.cardBorder,
-      ...SHADOW.card,
-    },
-    timeRemainingContent: { alignItems: 'center', gap: 4 },
-    timeRemainingLabel: { color: colors.textMuted, fontSize: 12, fontWeight: '600' },
-    timeRemainingValue: { color: colors.text, fontSize: 24, fontWeight: '800' },
-    timeRemainingSub: { color: colors.textSub, fontSize: 11, marginTop: 2 },
-
-    sectionWrap: { paddingHorizontal: 16, marginBottom: 24, gap: 12 },
+    sectionWrap: { paddingHorizontal: 20, marginTop: 16, marginBottom: 8, gap: 10 },
     sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    sectionTitle: { color: colors.text, fontSize: 17, fontWeight: '800' },
-    viewAll: { color: colors.primary, fontSize: 13, fontWeight: '700' },
+    sectionTitle: { fontFamily: f.display, fontSize: 24, color: colors.text, letterSpacing: -0.3 },
+    viewAll: { fontFamily: f.bold, fontSize: 14, color: colors.primary },
 
-    settingCard: { backgroundColor: colors.card, borderRadius: RADIUS.lg, borderWidth: 1, borderColor: colors.cardBorder, overflow: 'hidden' },
-    settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14 },
-    settingLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
+    // One grouped list, rows split by hairlines.
+    settingGroup: { backgroundColor: colors.surface, borderRadius: RADIUS.lg, overflow: 'hidden' },
+    settingCard: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+    settingCardFirst: { borderTopWidth: 0 },
+    settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, minHeight: 56 },
+    settingLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
     settingRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    settingLabel: { fontSize: 15, fontWeight: '600', color: colors.text },
-    settingValue: { fontSize: 13, color: colors.textMuted, maxWidth: 160 },
+    settingLabel: { fontFamily: f.semi, fontSize: 16, color: colors.text },
+    settingValue: { fontFamily: f.body, fontSize: 14, color: colors.textMuted, maxWidth: 160 },
 
     badgesGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
     badgeCell: { width: '30%', flexGrow: 1 },
-    badgeCard: {
-      alignItems: 'center', gap: 8, backgroundColor: colors.card, borderRadius: RADIUS.xl,
-      paddingVertical: 14, paddingHorizontal: 8, borderWidth: 1.5, borderColor: colors.cardBorder, ...SHADOW.card,
-    },
-    badgeCardLocked: { backgroundColor: colors.surface, borderColor: colors.cardBorder, borderStyle: 'dashed' },
-    badgeIconWrap: { width: 48, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-    badgeLabel: { color: colors.text, fontSize: 10, fontWeight: '700', textAlign: 'center' },
+    badgeCard: { alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: RADIUS.lg, paddingVertical: 16, paddingHorizontal: 8 },
+    badgeCardLocked: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.line, borderStyle: 'dashed' },
+    badgeIconWrap: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+    badgeLabel: { fontFamily: f.semi, fontSize: 12, color: colors.text, textAlign: 'center' },
     badgeLabelLocked: { color: colors.textMuted },
 
-    bmEmpty: { color: colors.textMuted, fontSize: 13, fontStyle: 'italic', textAlign: 'center', paddingVertical: 12 },
-    bmCollectionLabel: { color: colors.textMuted, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8, marginTop: 8, marginBottom: 6, paddingHorizontal: 4 },
+    bmEmpty: { fontFamily: f.body, fontSize: 15, color: colors.textMuted, paddingVertical: 8 },
+    bmCollectionLabel: { fontFamily: f.semi, fontSize: 14, color: colors.textMuted, marginTop: 8, marginBottom: 6 },
     bmRow: {
-      flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.card, borderRadius: RADIUS.lg,
-      padding: 14, marginBottom: 8, borderWidth: 1.5, borderColor: colors.cardBorder, ...SHADOW.card,
+      flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface,
+      borderRadius: RADIUS.md, padding: 14, marginBottom: 8,
     },
-    bmIconWrap: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primaryBg, alignItems: 'center', justifyContent: 'center' },
-    bmTitle: { color: colors.text, fontSize: 13, fontWeight: '600' },
-    bmArabic: { color: colors.text, fontSize: 18, textAlign: 'right', lineHeight: 32, writingDirection: 'rtl', marginTop: 8 },
-    bmTranslation: { color: colors.textSub, fontSize: 12, fontStyle: 'italic', marginTop: 4, lineHeight: 18 },
+    bmIconWrap: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
+    bmTitle: { fontFamily: f.semi, fontSize: 15, color: colors.text },
+    bmArabic: { color: colors.text, fontSize: 20, textAlign: 'right', lineHeight: 36, writingDirection: 'rtl', marginTop: 8 },
+    bmTranslation: { fontFamily: f.light, fontSize: 14, color: colors.textSub, marginTop: 4, lineHeight: 20 },
 
-    signOutBtn: {
-      flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-      borderRadius: RADIUS.xl, paddingVertical: 16, borderWidth: 1.5, borderColor: colors.cardBorder,
-      backgroundColor: colors.primaryBg, ...DEPTH.button,
-    },
-    signOutText: { color: colors.primary, fontSize: 16, fontWeight: '700' },
+    signOutBtn: { ...flatBtn, flexDirection: 'row', gap: 8, backgroundColor: colors.surface },
+    signOutText: { fontFamily: f.bold, fontSize: 16, color: colors.text },
+    deleteBtn: { ...flatBtn, flexDirection: 'row', gap: 8, backgroundColor: 'transparent', borderWidth: 1, borderColor: `${colors.danger}66` },
+    deleteText: { fontFamily: f.bold, fontSize: 16, color: colors.danger },
 
-    // Same chunky shape as Sign Out — DEPTH.button's lower edge is hardcoded
-    // purple, so the destructive pair gets its own red edge rather than a
-    // purple one under a red face.
-    deleteBtn: {
-      flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-      borderRadius: RADIUS.xl, paddingVertical: 16,
-      borderWidth: 1.5, borderColor: `${colors.error}66`,
-      backgroundColor: `${colors.error}12`, ...DANGER_DEPTH,
-    },
-    deleteText: { color: colors.error, fontSize: 16, fontWeight: '700' },
-    modalIconWrapDanger: { backgroundColor: `${colors.error}18`, borderColor: `${colors.error}44` },
+    modalIconWrapDanger: { backgroundColor: `${colors.danger}22` },
     deleteInput: {
-      width: '100%', borderRadius: RADIUS.lg, borderWidth: 1.5, borderColor: colors.cardBorder,
-      backgroundColor: colors.surface, color: colors.text,
-      paddingHorizontal: 14, paddingVertical: 13, fontSize: 15, marginBottom: 12,
+      width: '100%', borderRadius: RADIUS.md, backgroundColor: colors.raised, color: colors.text,
+      fontFamily: f.body, paddingHorizontal: 16, height: 52, fontSize: 16, marginBottom: 12,
     },
-    deleteHint: { color: colors.textMuted, fontSize: 12.5, textAlign: 'center', marginBottom: 16, lineHeight: 18 },
-    deleteError: { color: colors.error, fontSize: 13, fontWeight: '600', textAlign: 'center', marginBottom: 12 },
-    deleteConfirmBtn: {
-      width: '100%', backgroundColor: colors.error, borderRadius: RADIUS.xl,
-      paddingVertical: 15, alignItems: 'center', marginBottom: 10, ...DANGER_DEPTH,
+    deleteHint: { fontFamily: f.body, fontSize: 14, color: colors.textMuted, textAlign: 'center', marginBottom: 16, lineHeight: 20 },
+    deleteError: { fontFamily: f.semi, fontSize: 14, color: colors.danger, textAlign: 'center', marginBottom: 12 },
+    deleteConfirmBtn: { ...flatBtn, backgroundColor: colors.danger, marginBottom: 10 },
+    deleteConfirmText: { fontFamily: f.bold, fontSize: 16, color: '#FFFFFF' },
+    deleteWebLink: { fontFamily: f.bold, fontSize: 14, color: colors.primary, marginTop: 16 },
+
+    modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24 },
+    modalCard: { width: '100%', backgroundColor: colors.surface, borderRadius: RADIUS.xl, padding: 24, alignItems: 'center' },
+    modalIconWrap: {
+      width: 56, height: 56, borderRadius: 28, backgroundColor: colors.raised,
+      alignItems: 'center', justifyContent: 'center', marginBottom: 16,
     },
-    deleteConfirmText: { color: colors.white, fontSize: 16, fontWeight: '700' },
-    deleteWebLink: { color: colors.primary, fontSize: 13, fontWeight: '700', marginTop: 16 },
+    modalTitle: { fontFamily: f.display, fontSize: 24, color: colors.text, marginBottom: 8, textAlign: 'center' },
+    modalBody: { fontFamily: f.body, fontSize: 15, color: colors.textSub, textAlign: 'center', lineHeight: 22, marginBottom: 24 },
+    modalConfirmBtn: { ...flatBtn, backgroundColor: colors.primary, marginBottom: 10 },
+    modalConfirmText: { fontFamily: f.bold, fontSize: 16, color: colors.onPrimary },
+    modalCancelBtn: { ...flatBtn, backgroundColor: colors.raised },
+    modalCancelText: { fontFamily: f.bold, fontSize: 16, color: colors.text },
 
-    modalOverlay: { flex: 1, backgroundColor: 'rgba(30,27,75,0.45)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24 },
-    modalCard: { width: '100%', backgroundColor: colors.card, borderRadius: RADIUS.xxl, padding: 28, alignItems: 'center', borderWidth: 1.5, borderColor: colors.cardBorder, ...DEPTH.card },
-    modalIconWrap: { width: 60, height: 60, borderRadius: RADIUS.full, backgroundColor: colors.primaryBg, alignItems: 'center', justifyContent: 'center', marginBottom: 16, borderWidth: 1.5, borderColor: colors.cardBorder },
-    modalTitle: { fontSize: 20, fontWeight: '800', color: colors.text, marginBottom: 8 },
-    modalBody: { fontSize: 14, color: colors.textSub, textAlign: 'center', lineHeight: 20, marginBottom: 24 },
-    modalConfirmBtn: { width: '100%', backgroundColor: colors.primary, borderRadius: RADIUS.xl, paddingVertical: 15, alignItems: 'center', marginBottom: 10, ...DEPTH.button },
-    modalConfirmText: { color: colors.white, fontSize: 16, fontWeight: '700' },
-    modalCancelBtn: { width: '100%', backgroundColor: colors.primaryBg, borderRadius: RADIUS.xl, paddingVertical: 15, alignItems: 'center', borderWidth: 1.5, borderColor: colors.cardBorder, ...DEPTH.button },
-    modalCancelText: { color: colors.primary, fontSize: 16, fontWeight: '700' },
-
-    translationModalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+    translationModalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
     // paddingBottom is applied at the call site, from the safe-area inset.
-    modalSheet: { backgroundColor: colors.card, borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl, paddingTop: 20, maxHeight: '70%' },
-    modalSheetTitle: { fontSize: 17, fontWeight: '700', color: colors.text, textAlign: 'center', marginBottom: 12, paddingHorizontal: 20 },
-    translationOption: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 0.5, borderBottomColor: colors.cardBorder },
+    modalSheet: { backgroundColor: colors.surface, borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl, paddingTop: 20, maxHeight: '70%' },
+    modalSheetTitle: { fontFamily: f.display, fontSize: 22, color: colors.text, marginBottom: 8, paddingHorizontal: 20 },
+    translationOption: {
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+      paddingHorizontal: 20, minHeight: 54, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line,
+    },
     translationOptionActive: { backgroundColor: colors.primaryBg },
-    translationOptionText: { fontSize: 15, color: colors.text },
-    translationOptionTextActive: { color: colors.primary, fontWeight: '600' },
+    translationOptionText: { fontFamily: f.body, fontSize: 16, color: colors.text },
+    translationOptionTextActive: { fontFamily: f.bold, color: colors.primary },
   });
 }

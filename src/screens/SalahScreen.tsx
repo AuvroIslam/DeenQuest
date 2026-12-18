@@ -1,10 +1,10 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   AlarmClock, Check, ChevronRight, Clock, MapPin, Moon, Navigation, Search, Settings,
   ShieldCheck, TriangleAlert, X,
 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SlideUp } from '../components/SlideUp';
 import {
   ActivityIndicator, Modal, Pressable, RefreshControl,
   ScrollView, StyleSheet, Switch, Text, TextInput, View,
@@ -26,7 +26,8 @@ import {
   AlarmWindow, buildPrayerWindows, CALC_METHODS, formatRemaining, getActivePrayer, getNextPrayer,
   MADHABS, makruhForPrayer, PrayerWindow, RawTimings, tahajjudWindow, to12h,
 } from '../services/prayer-api';
-import { DEPTH, RADIUS, SHADOW, type AppColors } from '../theme';
+import { fontsFor, RADIUS, type AppColors } from '../theme';
+import { ArchCard } from '../components/ArchCard';
 
 function dateTo12h(d: Date): string {
   let h = d.getHours();
@@ -48,7 +49,7 @@ function hms(ms: number): string {
 
 export default function SalahScreen() {
   const { colors, t, pn, lang } = useTheme();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const styles = useMemo(() => makeStyles(colors, lang), [colors, lang]);
 
   const [raw, setRaw] = useState<RawTimings | null>(null);
   const [hasLocation, setHasLocation] = useState<boolean | null>(null);
@@ -218,19 +219,14 @@ export default function SalahScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
         >
           {/* Next prayer hero */}
-          <LinearGradient
-            colors={[colors.primary, colors.primaryDark]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.hero}
-          >
+          <ArchCard tone="gold">
             <Text style={styles.heroLabel}>
               {next?.isTomorrow ? t('salah.nextTomorrow') : t('salah.next')}
             </Text>
-            <Text style={styles.heroName}>{next ? pn(next.name) : '—'}</Text>
+            <Text style={styles.heroName}>{next ? pn(next.name) : ''}</Text>
             <Text style={styles.heroTime}>{next ? to12h(next.time) : ''}</Text>
             <View style={styles.heroCountWrap}>
-              <Clock size={15} color="#fff" />
+              <Clock size={15} color={colors.onPrimary} />
               <Text style={styles.heroCount}>{hms(remainingMs)}</Text>
             </View>
             {active && (
@@ -238,9 +234,9 @@ export default function SalahScreen() {
                 {t('salah.nowEnds', { name: pn(active.name), time: dateTo12h(active.end) })}
               </Text>
             )}
-          </LinearGradient>
+          </ArchCard>
 
-          <Text style={styles.hijri}>{raw.hijri} · {raw.gregorianReadable}</Text>
+          <Text style={styles.hijri}>{raw.hijri}, {raw.gregorianReadable}</Text>
 
           {locFailed && (
             <Pressable style={styles.locError} onPress={() => setLocFailed(false)} accessibilityRole="button">
@@ -423,7 +419,7 @@ function AlarmButton({ styles, colors, count, onPress, label }: {
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <AlarmClock size={17} color={on ? '#fff' : colors.primary} />
+      <AlarmClock size={17} color={on ? colors.onPrimary : colors.primary} />
       {count > 1 && (
         <View style={styles.alarmBadge}><Text style={styles.alarmBadgeText}>{count}</Text></View>
       )}
@@ -511,11 +507,10 @@ function SettingsSheet({
   const methodName = CALC_METHODS.find((m) => m.id === settings.method)?.name ?? 'Custom';
 
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={open} transparent animationType="none" onRequestClose={onClose}>
       <Pressable style={styles.sheetOverlay} onPress={onClose}>
-        <Pressable
-          style={[styles.sheet, { paddingBottom: Math.max(24, insets.bottom + 12) }]}
-          onPress={() => {}}
+        <SlideUp
+          style={[styles.sheet, { paddingBottom: Math.max(24, insets.bottom + 12) }]}
         >
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>{t('salah.settings')}</Text>
@@ -603,201 +598,159 @@ function SettingsSheet({
             )}
             <View style={{ height: 24 }} />
           </ScrollView>
-        </Pressable>
+        </SlideUp>
       </Pressable>
     </Modal>
   );
 }
 
-function makeStyles(colors: AppColors) {
+function makeStyles(colors: AppColors, lang: string) {
+  const f = fontsFor(lang);
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.bg },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 32 },
-    dimText: { color: colors.textMuted, fontSize: 14 },
-    retryBtn: {
-      paddingHorizontal: 24, paddingVertical: 12, borderRadius: RADIUS.full,
-      backgroundColor: colors.primaryBg, borderWidth: 1.5, borderColor: colors.primary,
-    },
-    retryText: { color: colors.primary, fontWeight: '600' },
+    dimText: { fontFamily: f.body, color: colors.textMuted, fontSize: 15, textAlign: 'center' },
+    retryBtn: { paddingHorizontal: 24, height: 48, justifyContent: 'center', borderRadius: RADIUS.full, backgroundColor: colors.surface },
+    retryText: { fontFamily: f.bold, color: colors.primary, fontSize: 15 },
 
-    header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8, gap: 12 },
-    title: { color: colors.text, fontSize: 26, fontWeight: '800' },
+    header: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12, gap: 12 },
+    title: { fontFamily: f.display, fontSize: 40, lineHeight: 46, color: colors.text, letterSpacing: -0.8 },
     locRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
-    locText: { color: colors.textMuted, fontSize: 13, flexShrink: 1 },
+    locText: { fontFamily: f.body, color: colors.textMuted, fontSize: 15, flexShrink: 1 },
     gearBtn: {
-      width: 40, height: 40, borderRadius: 20, backgroundColor: colors.card,
-      alignItems: 'center', justifyContent: 'center', ...SHADOW.card,
+      width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface,
+      alignItems: 'center', justifyContent: 'center', marginBottom: 4,
     },
 
-    scroll: { padding: 16, paddingBottom: 100, gap: 14 },
+    scroll: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 32, gap: 12 },
 
-    hero: {
-      borderRadius: RADIUS.xl, padding: 22, alignItems: 'center', gap: 2,
-      ...SHADOW.glow(colors.primary),
-    },
-    heroLabel: { color: 'rgba(255,255,255,0.8)', fontSize: 11, fontWeight: '800', letterSpacing: 1 },
-    heroName: { color: '#fff', fontSize: 34, fontWeight: '800', marginTop: 4 },
-    heroTime: { color: 'rgba(255,255,255,0.9)', fontSize: 16, fontWeight: '600' },
+    // The hero lives in a gold ArchCard; these style its contents.
+    heroLabel: { fontFamily: f.semi, color: colors.onPrimary, opacity: 0.7, fontSize: 14 },
+    heroName: { fontFamily: f.display, color: colors.onPrimary, fontSize: 44, lineHeight: 50, marginTop: 2, letterSpacing: -0.8 },
+    heroTime: { fontFamily: f.semi, color: colors.onPrimary, opacity: 0.85, fontSize: 18 },
     heroCountWrap: {
-      flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12,
-      backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: RADIUS.full,
-      paddingHorizontal: 16, paddingVertical: 8,
+      flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14,
+      backgroundColor: 'rgba(14,26,22,0.12)', borderRadius: RADIUS.full, paddingHorizontal: 16, height: 40,
     },
-    heroCount: { color: '#fff', fontSize: 20, fontWeight: '800', fontVariant: ['tabular-nums'] },
-    heroActive: { color: 'rgba(255,255,255,0.85)', fontSize: 12, marginTop: 10, fontWeight: '600' },
+    heroCount: { fontFamily: f.display, color: colors.onPrimary, fontSize: 20, fontVariant: ['tabular-nums'] },
+    heroActive: { fontFamily: f.semi, color: colors.onPrimary, opacity: 0.8, fontSize: 13, marginTop: 12, textAlign: 'center' },
 
-    hijri: { color: colors.textSub, fontSize: 13, fontWeight: '600', textAlign: 'center' },
+    hijri: { fontFamily: f.semi, color: colors.textMuted, fontSize: 14, textAlign: 'center', marginVertical: 4 },
 
     list: { gap: 8 },
     prayerRow: {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-      backgroundColor: colors.card, borderRadius: RADIUS.xl,
-      borderWidth: 1.5, borderColor: colors.cardBorder,
-      paddingHorizontal: 16, paddingVertical: 14, ...SHADOW.card,
+      backgroundColor: colors.surface, borderRadius: RADIUS.lg,
+      paddingHorizontal: 18, paddingVertical: 16,
     },
-    // Raised, not recessed. A tinted fill reads as "pressed in", so the current
-    // prayer instead keeps the card surface and gains a solid lower edge plus a
-    // deeper shadow — the same trick DEPTH.button uses to make a control look
-    // like it is sitting on top of the page.
-    prayerRowActive: {
-      borderColor: colors.primary,
-      backgroundColor: colors.card,
-      borderBottomWidth: 5,
-      borderBottomColor: colors.primary,
-      marginBottom: 2,
-      ...SHADOW.strong,
-    },
-    prayerRowNext: { borderColor: `${colors.primary}66` },
+    // The prayer you are inside: a gold edge on the left, nothing louder.
+    prayerRowActive: { borderLeftWidth: 4, borderLeftColor: colors.primary, paddingLeft: 14 },
+    prayerRowNext: { backgroundColor: colors.raised },
     // flexShrink alone is not enough: a flex child's default minWidth is
-    // `auto`, so the makruh line ("Avoid 11:51 AM – 12:01 PM (midday sun)")
-    // sets a floor equal to its unwrapped width and shoves the countdown pill
-    // and alarm button off the right edge on narrower screens. flex:1 plus an
-    // explicit minWidth:0 lets the text wrap instead.
+    // `auto`, so the makruh line sets a floor equal to its unwrapped width and
+    // shoves the countdown pill and alarm button off the right edge on narrow
+    // screens. flex:1 plus an explicit minWidth:0 lets the text wrap instead.
     prayerLeft: { flex: 1, minWidth: 0, gap: 3 },
-    prayerName: { color: colors.text, fontSize: 16, fontWeight: '700' },
+    prayerName: { fontFamily: f.displayBold, color: colors.text, fontSize: 20 },
     prayerNameHi: { color: colors.primary },
-    makruhNote: {
-      color: colors.accentDark, fontSize: 11, marginTop: 3, fontWeight: '600',
-    },
+    makruhNote: { fontFamily: f.semi, color: colors.danger, opacity: 0.85, fontSize: 13, marginTop: 3 },
     // Highlighted while the user is actually inside the discouraged period.
-    makruhNoteNow: { color: colors.error, fontWeight: '700' },
-    midnightNote: { color: colors.textMuted, fontSize: 11, marginTop: 2, fontStyle: 'italic' },
-    prayerWindow: { color: colors.textMuted, fontSize: 12 },
+    makruhNoteNow: { opacity: 1, fontFamily: f.bold },
+    midnightNote: { fontFamily: f.body, color: colors.textMuted, fontSize: 13, marginTop: 2 },
+    prayerWindow: { fontFamily: f.body, color: colors.textSub, fontSize: 15, fontVariant: ['tabular-nums'] },
     prayerRight: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0, marginLeft: 8 },
     alarmBtn: {
-      width: 36, height: 36, borderRadius: RADIUS.full,
-      alignItems: 'center', justifyContent: 'center',
-      backgroundColor: colors.primaryBg,
+      width: 40, height: 40, borderRadius: 20,
+      alignItems: 'center', justifyContent: 'center', backgroundColor: colors.raised,
     },
     alarmBtnOn: { backgroundColor: colors.primary },
     alarmBadge: {
-      position: 'absolute', top: -4, right: -4, minWidth: 17, height: 17,
-      borderRadius: 9, paddingHorizontal: 4,
-      backgroundColor: colors.accent, borderWidth: 1.5, borderColor: colors.card,
+      position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18,
+      borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.text,
       alignItems: 'center', justifyContent: 'center',
     },
-    alarmBadgeText: { color: '#fff', fontSize: 9.5, fontWeight: '800' },
+    alarmBadgeText: { fontFamily: f.bold, color: colors.bg, fontSize: 10 },
     alarmLine: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 },
-    alarmLineText: {
-      color: colors.primary, fontSize: 11.5, fontWeight: '700', flexShrink: 1,
-      fontVariant: ['tabular-nums'],
-    },
-    tahajjudRow: {
-      backgroundColor: colors.surface, borderStyle: 'dashed', paddingVertical: 12,
-      shadowOpacity: 0, elevation: 0,
-    },
+    alarmLineText: { fontFamily: f.semi, color: colors.primary, fontSize: 13, flexShrink: 1, fontVariant: ['tabular-nums'] },
+    // Tahajjud is optional, so it sits quieter: no fill, a dashed outline.
+    tahajjudRow: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.line, borderStyle: 'dashed' },
     tahajjudRowNow: { borderColor: colors.primary, borderStyle: 'solid' },
     tahajjudHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    tahajjudSub: { color: colors.textMuted, fontSize: 11, fontStyle: 'italic' },
+    tahajjudSub: { fontFamily: f.body, color: colors.textMuted, fontSize: 13 },
     banner: {
       flexDirection: 'row', alignItems: 'center', gap: 8,
-      backgroundColor: `${colors.error}14`, borderRadius: RADIUS.lg,
-      borderWidth: 1, borderColor: `${colors.error}55`,
-      paddingHorizontal: 14, paddingVertical: 12,
+      backgroundColor: `${colors.danger}1F`, borderRadius: RADIUS.lg, paddingHorizontal: 16, minHeight: 52,
     },
-    bannerText: { flex: 1, color: colors.error, fontSize: 13.5, fontWeight: '800' },
-    bannerFix: { color: colors.error, fontSize: 13, fontWeight: '800' },
+    bannerText: { flex: 1, fontFamily: f.bold, color: colors.danger, fontSize: 14 },
+    bannerFix: { fontFamily: f.bold, color: colors.danger, fontSize: 14 },
     locError: {
       flexDirection: 'row', alignItems: 'center', gap: 8,
-      backgroundColor: `${colors.error}10`, borderRadius: RADIUS.lg,
-      borderWidth: 1, borderColor: `${colors.error}40`, paddingHorizontal: 14, paddingVertical: 10,
+      backgroundColor: `${colors.danger}1A`, borderRadius: RADIUS.lg, paddingHorizontal: 16, paddingVertical: 12,
     },
-    locErrorText: { flex: 1, color: colors.error, fontSize: 12.5, fontWeight: '600', lineHeight: 17 },
-    locHint: { color: colors.textMuted, fontSize: 11.5, lineHeight: 16, marginTop: 8, paddingHorizontal: 4 },
-    statusPillNext: { backgroundColor: colors.primaryBg, borderRadius: RADIUS.full, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: `${colors.primary}44` },
-    statusPillNextText: { color: colors.primary, fontSize: 11, fontWeight: '700' },
-    footnote: { color: colors.textMuted, fontSize: 11, textAlign: 'center', marginTop: 4 },
+    locErrorText: { flex: 1, fontFamily: f.semi, color: colors.danger, fontSize: 14, lineHeight: 19 },
+    locHint: { fontFamily: f.body, color: colors.textMuted, fontSize: 13, lineHeight: 18, marginTop: 8, paddingHorizontal: 4 },
+    statusPillNext: { backgroundColor: colors.primaryBg, borderRadius: RADIUS.full, paddingHorizontal: 12, height: 30, justifyContent: 'center' },
+    statusPillNextText: { fontFamily: f.bold, color: colors.primary, fontSize: 13 },
+    footnote: { fontFamily: f.body, color: colors.textMuted, fontSize: 13, textAlign: 'center', marginTop: 8 },
 
     // Location setup
     setupWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 12 },
-    setupIcon: {
-      width: 68, height: 68, borderRadius: 34, backgroundColor: colors.primaryBg,
-      alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.cardBorder,
-    },
-    setupTitle: { color: colors.text, fontSize: 22, fontWeight: '800' },
-    setupSub: { color: colors.textSub, fontSize: 14, textAlign: 'center', marginBottom: 8 },
+    setupIcon: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+    setupTitle: { fontFamily: f.display, color: colors.text, fontSize: 28, textAlign: 'center' },
+    setupSub: { fontFamily: f.body, color: colors.textSub, fontSize: 16, lineHeight: 23, textAlign: 'center', marginBottom: 8 },
     setupPrimaryBtn: {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
-      backgroundColor: colors.primary, borderRadius: RADIUS.xl, paddingVertical: 16, width: '100%',
-      ...SHADOW.glow(colors.primary), ...DEPTH.button,
+      backgroundColor: colors.primary, borderRadius: RADIUS.full, height: 54, width: '100%',
     },
-    setupPrimaryText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-    setupOr: { color: colors.textMuted, fontSize: 13, marginTop: 8 },
+    setupPrimaryText: { fontFamily: f.bold, color: colors.onPrimary, fontSize: 16 },
+    setupOr: { fontFamily: f.body, color: colors.textMuted, fontSize: 14, marginTop: 8 },
     setupSearch: {
       flexDirection: 'row', alignItems: 'center', gap: 10, width: '100%',
-      backgroundColor: colors.card, borderRadius: RADIUS.full,
-      borderWidth: 1.5, borderColor: colors.cardBorder, paddingHorizontal: 16, paddingVertical: 12,
+      backgroundColor: colors.surface, borderRadius: RADIUS.full, paddingHorizontal: 18, height: 52,
     },
-    setupInput: { flex: 1, color: colors.text, fontSize: 14 },
-    setupError: { color: colors.error, fontSize: 13, textAlign: 'center' },
+    setupInput: { flex: 1, fontFamily: f.body, color: colors.text, fontSize: 16 },
+    setupError: { fontFamily: f.semi, color: colors.danger, fontSize: 14, textAlign: 'center' },
 
     // Settings sheet
     sheetOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
     sheet: {
-      backgroundColor: colors.card, borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl,
+      backgroundColor: colors.surface, borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl,
       // paddingBottom is applied at the call site, from the safe-area inset.
-      paddingHorizontal: 20, paddingTop: 18, maxHeight: '85%',
+      paddingHorizontal: 20, paddingTop: 20, maxHeight: '85%',
     },
-    sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-    sheetTitle: { color: colors.text, fontSize: 18, fontWeight: '800' },
-    sheetSection: { color: colors.textMuted, fontSize: 11, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase', marginTop: 16, marginBottom: 8 },
+    sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
+    sheetTitle: { fontFamily: f.display, color: colors.text, fontSize: 24 },
+    sheetSection: { fontFamily: f.semi, color: colors.textMuted, fontSize: 14, marginTop: 18, marginBottom: 8 },
     sheetRow: {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-      backgroundColor: colors.surface, borderRadius: RADIUS.lg,
-      borderWidth: 1, borderColor: colors.cardBorder, paddingHorizontal: 14, paddingVertical: 13,
+      backgroundColor: colors.raised, borderRadius: RADIUS.md, paddingHorizontal: 16, minHeight: 52,
     },
     sheetRowLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
-    sheetRowLabel: { color: colors.text, fontSize: 14, fontWeight: '600', flexShrink: 1 },
+    sheetRowLabel: { fontFamily: f.semi, color: colors.text, fontSize: 15, flexShrink: 1 },
     sheetSearch: {
       flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8,
-      backgroundColor: colors.surface, borderRadius: RADIUS.lg,
-      borderWidth: 1, borderColor: colors.cardBorder, paddingHorizontal: 14, paddingVertical: 10,
+      backgroundColor: colors.raised, borderRadius: RADIUS.md, paddingHorizontal: 16, height: 50,
     },
-    sheetInput: { flex: 1, color: colors.text, fontSize: 14 },
-    methodList: { marginTop: 6, borderRadius: RADIUS.lg, borderWidth: 1, borderColor: colors.cardBorder, overflow: 'hidden' },
+    sheetInput: { flex: 1, fontFamily: f.body, color: colors.text, fontSize: 15 },
+    methodList: { marginTop: 6, borderRadius: RADIUS.md, backgroundColor: colors.raised, overflow: 'hidden' },
     methodItem: {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-      paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: 0.5, borderBottomColor: colors.cardBorder,
+      paddingHorizontal: 16, minHeight: 48, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line,
     },
-    methodItemText: { color: colors.textSub, fontSize: 14, flex: 1 },
-    methodItemActive: { color: colors.primary, fontWeight: '700' },
+    methodItemText: { fontFamily: f.body, color: colors.textSub, fontSize: 15, flex: 1 },
+    methodItemActive: { fontFamily: f.bold, color: colors.primary },
     segment: { flexDirection: 'row', gap: 8 },
     segmentItem: {
       // justifyContent centres the label vertically: the row stretches both
-      // boxes to match the taller, two-line option, so without it the
-      // single-line label would sit against the top edge.
+      // boxes to match the taller, two-line option.
       flex: 1, alignItems: 'center', justifyContent: 'center',
       minHeight: 62, paddingVertical: 12, paddingHorizontal: 8,
-      borderRadius: RADIUS.lg,
-      borderWidth: 1.5, borderColor: colors.cardBorder, backgroundColor: colors.surface,
+      borderRadius: RADIUS.md, borderWidth: 1.5, borderColor: 'transparent', backgroundColor: colors.raised,
     },
     segmentItemActive: { borderColor: colors.primary, backgroundColor: colors.primaryBg },
-    segmentText: { color: colors.textSub, fontSize: 12, fontWeight: '600', textAlign: 'center' },
+    segmentText: { fontFamily: f.semi, color: colors.textSub, fontSize: 13, textAlign: 'center' },
     segmentTextActive: { color: colors.primary },
-    muteRow: {
-      flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-      paddingHorizontal: 6, paddingVertical: 8,
-    },
-    muteLabel: { color: colors.text, fontSize: 14, fontWeight: '600' },
+    muteRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 6, paddingVertical: 8 },
+    muteLabel: { fontFamily: f.semi, color: colors.text, fontSize: 15 },
   });
 }

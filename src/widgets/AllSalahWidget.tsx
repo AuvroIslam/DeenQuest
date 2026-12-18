@@ -16,8 +16,8 @@ import { paletteFor, WidgetPalette, WidgetTheme } from './widgetTheme';
 
 function PrayerCol({ p, C, M }: { p: WidgetPrayer; C: WidgetPalette; M: AllSalahMetrics }) {
   const bg = p.isNext ? C.next : p.isActive ? C.active : C.transparent;
-  const nameColor = p.isNext ? '#FFFFFF' : C.muted;
-  const timeColor = p.isNext ? C.textDim : C.text;
+  const nameColor = p.isNext ? C.onNext : C.muted;
+  const timeColor = p.isNext ? C.onNext : C.text;
   return (
     <FlexWidget
       style={{

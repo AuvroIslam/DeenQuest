@@ -15,6 +15,7 @@ import {
   BellRing, Check, CircleAlert, Lightbulb, ShieldCheck, TriangleAlert, X,
 } from 'lucide-react-native';
 import React, { useEffect, useMemo, useState } from 'react';
+import { SlideUp } from './SlideUp';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
@@ -79,10 +80,9 @@ export default function AlarmReliabilitySheet({ visible, onClose }: Props) {
   const lockTip = !!health && brandKillsFromRecents(health.manufacturer);
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={styles.overlay} onPress={onClose}>
-        <Pressable
-          onPress={() => {}}
+        <SlideUp
           style={[styles.sheet, { paddingBottom: Math.max(20, insets.bottom + 12) }]}
         >
           <View style={styles.grabber} />
@@ -143,7 +143,7 @@ export default function AlarmReliabilitySheet({ visible, onClose }: Props) {
               <Text style={styles.primaryText}>{open.length ? t('rel.later') : t('rel.close')}</Text>
             </Pressable>
           </View>
-        </Pressable>
+        </SlideUp>
       </Pressable>
     </Modal>
   );
@@ -275,7 +275,7 @@ function makeStyles(colors: AppColors, isDark: boolean) {
     },
     fixBtnRequired: { backgroundColor: colors.primary },
     fixText: { color: colors.primary, fontSize: 12.5, fontWeight: '800' },
-    fixTextRequired: { color: '#fff' },
+    fixTextRequired: { color: colors.onPrimary },
 
     tips: { gap: 8, marginTop: 6, marginBottom: 4 },
     tip: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', paddingHorizontal: 2 },
@@ -293,6 +293,6 @@ function makeStyles(colors: AppColors, isDark: boolean) {
       backgroundColor: colors.primary, borderRadius: RADIUS.md,
       paddingVertical: 13, ...DEPTH.button,
     },
-    primaryText: { color: '#fff', fontSize: 15, fontWeight: '800' },
+    primaryText: { color: colors.onPrimary, fontSize: 15, fontWeight: '800' },
   });
 }

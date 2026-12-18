@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { SlideUp } from './SlideUp';
 import {
   ActivityIndicator, KeyboardAvoidingView, Modal, Platform,
   Pressable, ScrollView, StyleSheet, Text, TextInput, View,
@@ -133,18 +134,17 @@ export default function BookmarkCollectionModal({
     },
     saveBtnDisabled: { opacity: 0.5 },
     error: { color: colors.error, fontSize: 13, marginTop: 8, textAlign: 'center' },
-    saveBtnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
+    saveBtnText: { color: colors.onPrimary, fontWeight: '700', fontSize: 15 },
   }), [colors]);
 
   return (
-    <Modal transparent animationType="slide" onRequestClose={onClose}>
+    <Modal transparent animationType="none" onRequestClose={onClose}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <Pressable style={styles.overlay} onPress={onClose}>
-          <Pressable
-            onPress={() => {}}
+          <SlideUp
             style={[styles.sheet, { paddingBottom: Math.max(24, insets.bottom + 12) }]}
           >
 
@@ -226,7 +226,7 @@ export default function BookmarkCollectionModal({
                 : <Text style={styles.saveBtnText}>{t('bm.title')}</Text>}
             </Pressable>
 
-          </Pressable>
+          </SlideUp>
         </Pressable>
       </KeyboardAvoidingView>
     </Modal>

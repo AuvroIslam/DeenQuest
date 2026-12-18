@@ -1,166 +1,596 @@
+// First-run onboarding, Upscroll-style: a short auto-playing intro, then one
+// question per screen with a thin progress bar, crossfading between steps.
+// Answers are kept on the phone until the user has an account; GoalSetupScreen
+// applies the stored plan right after sign-in, so nobody is asked twice.
+
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { useMemo, useRef, useState } from 'react';
+import * as Notifications from 'expo-notifications';
+import { ArrowLeft, Check, MapPin, Search } from 'lucide-react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, Dimensions, FlatList, Image, ImageBackground,
-  Pressable, StyleSheet, Text, View,
+  AccessibilityInfo, ActivityIndicator, Animated, Easing, Image, Pressable,
+  StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ArchCard } from '../components/ArchCard';
+import { Icon, type IconName } from '../components/Icon';
 import { useTheme } from '../context/ThemeContext';
 import { triggerHaptic } from '../lib/haptics';
-import { DEPTH, RADIUS, SHADOW } from '../theme';
+import { LANGUAGES, type StringKey } from '../lib/i18n';
+import { geocodeCity, getDeviceLocation } from '../lib/location';
+import { setPrayerLocation } from '../lib/prayer-storage';
+import { syncPrayerData } from '../lib/prayer-sync';
+import { fontsFor, RADIUS, type AppColors } from '../theme';
+import type { TimePerDay } from '../types';
 
-const { width } = Dimensions.get('window');
 export const ONBOARDING_KEY = '@deenquest_onboarded';
+/** The daily-minutes answer, applied to the account by GoalSetupScreen. */
+export const PENDING_PLAN_KEY = '@deenquest/pending_plan';
+const GOALS_KEY = '@deenquest/goals';
 
-// 5 is the smallest plan in GoalSetupScreen's TIME_OPTIONS — promising a
-// shorter commitment than the app actually offers reads as a bait.
-const SLIDES = [
-  { id: '1', title: 'ob.title1', sub: 'ob.sub1', image: require('../../elementsApp/waving_onboarding-removebg-preview.png') },
-  { id: '2', title: 'ob.title2', sub: 'ob.sub2', image: require('../../elementsApp/reciting-removebg-preview.png') },
-  { id: '3', title: 'ob.title3', sub: 'ob.sub3', image: require('../../elementsApp/dua_praying-removebg-preview.png') },
-] as const;
+const PRAY_ICON = require('../../assets/salah.png');
+
+const INTRO: { title: StringKey; sub: StringKey; icon: IconName | 'pray' }[] = [
+  { title: 'ob.s1Title', sub: 'ob.s1Sub', icon: 'quran' },
+  { title: 'ob.s2Title', sub: 'ob.s2Sub', icon: 'pray' },
+  { title: 'ob.s3Title', sub: 'ob.s3Sub', icon: 'lamp' },
+];
+const INTRO_MS = 4200;
+
+const GOALS: { id: string; label: StringKey; icon: IconName | 'pray' }[] = [
+  { id: 'quran', label: 'ob.goalQuran', icon: 'quran' },
+  { id: 'salah', label: 'ob.goalSalah', icon: 'pray' },
+  { id: 'meaning', label: 'ob.goalMeaning', icon: 'lamp' },
+  { id: 'habit', label: 'ob.goalHabit', icon: 'today' },
+];
+
+const PLANS: { minutes: TimePerDay; ayahs: number; time: StringKey }[] = [
+  { minutes: 5, ayahs: 16, time: 'ob.time5' },
+  { minutes: 10, ayahs: 24, time: 'ob.time10' },
+  { minutes: 15, ayahs: 30, time: 'ob.time15' },
+];
+
+type Step = 'intro' | 'setup' | 'lang' | 'goals' | 'minutes' | 'location' | 'notif' | 'preparing' | 'plan';
+// The steps that count towards the progress bar.
+const QUESTIONS: Step[] = ['lang', 'goals', 'minutes', 'location', 'notif'];
 
 export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
-  const { colors, hapticsEnabled, t } = useTheme();
-  const [index, setIndex] = useState(0);
-  const [nextPressed, setNextPressed] = useState(false);
-  const flatRef = useRef<FlatList>(null);
-  const dotAnim = useRef(SLIDES.map((_, i) => new Animated.Value(i === 0 ? 1 : 0))).current;
+  const { colors, hapticsEnabled, t, lang, setLang } = useTheme();
+  const styles = useMemo(() => makeStyles(colors, lang), [colors, lang]);
 
-  const animateDots = (i: number) => {
-    dotAnim.forEach((a, idx) =>
-      Animated.spring(a, { toValue: idx === i ? 1 : 0, useNativeDriver: false, speed: 30 }).start()
-    );
-  };
+  const [step, setStep] = useState<Step>('intro');
+  const [history, setHistory] = useState<Step[]>([]);
+  const [goals, setGoals] = useState<string[]>([]);
+  const [plan, setPlan] = useState<TimePerDay>(10);
+  const [placeSet, setPlaceSet] = useState<string | null>(null);
+  const [reduceMotion, setReduceMotion] = useState(false);
 
-  const goTo = (i: number) => {
-    flatRef.current?.scrollToIndex({ index: i, animated: true });
-    setIndex(i);
-    animateDots(i);
+  // One crossfade per step change: fade out, swap, fade and lift in.
+  const fade = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
+  }, []);
+
+  const go = useCallback((next: Step, push = true) => {
+    triggerHaptic(hapticsEnabled, 'light');
+    Animated.timing(fade, { toValue: 0, duration: reduceMotion ? 0 : 140, useNativeDriver: true }).start(() => {
+      if (push) setHistory((h) => [...h, step]);
+      setStep(next);
+      Animated.timing(fade, {
+        toValue: 1, duration: reduceMotion ? 0 : 220, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+      }).start();
+    });
+  }, [fade, hapticsEnabled, reduceMotion, step]);
+
+  const back = () => {
+    const prev = history[history.length - 1];
+    if (!prev || prev === 'intro' || prev === 'setup') return;
+    setHistory((h) => h.slice(0, -1));
+    go(prev, false);
   };
 
   const finish = async () => {
-    await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
+    await AsyncStorage.multiSet([
+      [PENDING_PLAN_KEY, String(plan)],
+      [GOALS_KEY, JSON.stringify(goals)],
+      [ONBOARDING_KEY, 'true'],
+    ]).catch(() => {});
     onDone();
   };
 
-  const handleNext = async () => {
-    triggerHaptic(hapticsEnabled, 'light');
-    if (index < SLIDES.length - 1) {
-      goTo(index + 1);
-    } else {
-      await finish();
-    }
-  };
-
-  const styles = useMemo(() => StyleSheet.create({
-    safe: { flex: 1, backgroundColor: colors.bg },
-    bg: { flex: 1 },
-    slide: {
-      width,
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: 32,
-      gap: 20,
-    },
-    character: { width: 220, height: 220, resizeMode: 'contain' },
-    title: {
-      color: colors.text,
-      fontSize: 32,
-      fontWeight: '800',
-      textAlign: 'center',
-      lineHeight: 40,
-      letterSpacing: -0.5,
-    },
-    sub: {
-      color: colors.textSub,
-      fontSize: 16,
-      textAlign: 'center',
-      lineHeight: 26,
-    },
-    dots: {
-      flexDirection: 'row',
-      justifyContent: 'center',
-      alignItems: 'center',
-      gap: 6,
-      paddingBottom: 24,
-    },
-    dot: { height: 8, borderRadius: RADIUS.full },
-    footer: {
-      paddingHorizontal: 24,
-      paddingBottom: 16,
-      gap: 12,
-      alignItems: 'center',
-    },
-    nextBtn: {
-      width: '100%',
-      backgroundColor: colors.primary,
-      borderRadius: RADIUS.xl,
-      paddingVertical: 17,
-      alignItems: 'center',
-      ...SHADOW.glow(colors.primary),
-      ...DEPTH.button,
-    },
-    nextBtnText: { color: colors.white, fontSize: 17, fontWeight: '700' },
-    skipBtn: { paddingVertical: 8 },
-    skipText: { color: colors.textMuted, fontSize: 14, fontWeight: '600' },
-  }), [colors]);
+  const lift = fade.interpolate({ inputRange: [0, 1], outputRange: [reduceMotion ? 0 : 12, 0] });
+  const qIndex = QUESTIONS.indexOf(step);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <ImageBackground
-        source={require('../../elementsApp/mainBg.png')}
-        style={styles.bg}
-        imageStyle={{ opacity: 0.08 }}
-      >
-        <FlatList
-          ref={flatRef}
-          data={SLIDES}
-          keyExtractor={(s) => s.id}
-          horizontal
-          pagingEnabled
-          scrollEnabled={false}
-          showsHorizontalScrollIndicator={false}
-          renderItem={({ item }) => (
-            <View style={styles.slide}>
-              <Image source={item.image} style={styles.character} />
-              <Text style={styles.title}>{t(item.title)}</Text>
-              <Text style={styles.sub}>{t(item.sub)}</Text>
-            </View>
-          )}
-        />
-
-        {/* Dots */}
-        <View style={styles.dots}>
-          {SLIDES.map((_, i) => {
-            const w = dotAnim[i].interpolate({ inputRange: [0, 1], outputRange: [8, 24] });
-            const bg = dotAnim[i].interpolate({ inputRange: [0, 1], outputRange: [colors.cardBorder, colors.primary] });
-            return <Animated.View key={i} style={[styles.dot, { width: w, backgroundColor: bg }]} />;
-          })}
-        </View>
-
-        {/* Button */}
-        <View style={styles.footer}>
+      {qIndex >= 0 && (
+        <View style={styles.topBar}>
           <Pressable
-            style={[styles.nextBtn, nextPressed && DEPTH.buttonPressed]}
-            onPress={handleNext}
-            onPressIn={() => setNextPressed(true)}
-            onPressOut={() => setNextPressed(false)}
+            onPress={back}
+            hitSlop={10}
+            style={[styles.backBtn, qIndex === 0 && styles.hidden]}
+            accessibilityRole="button"
+            accessibilityLabel={t('ob.back')}
+            disabled={qIndex === 0}
           >
-            <Text style={styles.nextBtnText}>
-              {index === SLIDES.length - 1 ? t('ob.start') : t('ob.next')}
-            </Text>
+            <ArrowLeft size={22} color={colors.text} />
           </Pressable>
-
-          {index < SLIDES.length - 1 && (
-            <Pressable onPress={() => { triggerHaptic(hapticsEnabled, 'light'); finish(); }} style={styles.skipBtn}>
-              <Text style={styles.skipText}>{t('ob.skip')}</Text>
-            </Pressable>
-          )}
+          <View style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: `${((qIndex + 1) / QUESTIONS.length) * 100}%` }]} />
+          </View>
+          <View style={styles.backBtnSpacer} />
         </View>
-      </ImageBackground>
+      )}
 
+      <Animated.View style={[styles.body, { opacity: fade, transform: [{ translateY: lift }] }]}>
+        {step === 'intro' && <Intro styles={styles} colors={colors} onDone={() => go('setup')} reduceMotion={reduceMotion} />}
+        {step === 'setup' && <Interstitial styles={styles} text={t('ob.setup')} onDone={() => go('lang')} />}
+
+        {step === 'lang' && (
+          <Question styles={styles} title={t('ob.langQ')}>
+            {LANGUAGES.map((l) => (
+              <OptionPill
+                key={l.id}
+                styles={styles}
+                colors={colors}
+                label={l.native}
+                selected={lang === l.id}
+                onPress={() => setLang(l.id)}
+              />
+            ))}
+          </Question>
+        )}
+
+        {step === 'goals' && (
+          <Question styles={styles} title={t('ob.goalsQ')} sub={t('ob.goalsSub')}>
+            {GOALS.map((g) => (
+              <OptionPill
+                key={g.id}
+                styles={styles}
+                colors={colors}
+                icon={g.icon}
+                label={t(g.label)}
+                selected={goals.includes(g.id)}
+                onPress={() => setGoals((s) => (s.includes(g.id) ? s.filter((x) => x !== g.id) : [...s, g.id]))}
+              />
+            ))}
+          </Question>
+        )}
+
+        {step === 'minutes' && (
+          <MinutesStep styles={styles} plan={plan} setPlan={setPlan} hapticsEnabled={hapticsEnabled} />
+        )}
+
+        {step === 'location' && (
+          <LocationStep
+            styles={styles}
+            colors={colors}
+            onDone={(place) => { setPlaceSet(place); go('notif'); }}
+          />
+        )}
+
+        {step === 'notif' && <NotifStep styles={styles} colors={colors} onDone={() => go('preparing')} />}
+
+        {step === 'preparing' && <Preparing styles={styles} onDone={() => go('plan')} reduceMotion={reduceMotion} />}
+
+        {step === 'plan' && (
+          <View style={styles.center}>
+            <ArchCard style={styles.planArch}>
+              <Icon name="quran" size={72} color={colors.primary} shade={colors.primaryDark} />
+            </ArchCard>
+            <Text style={styles.bigTitle}>{t('ob.planTitle')}</Text>
+            <Text style={styles.lead}>
+              {t('ob.planBody', { n: plan, time: t(PLANS.find((p) => p.minutes === plan)!.time) })}
+            </Text>
+            <Text style={styles.note}>{placeSet ? t('ob.planPrayer') : t('ob.planNoPrayer')}</Text>
+          </View>
+        )}
+      </Animated.View>
+
+      {/* One primary action per step, always in the same place. */}
+      <View style={styles.footer}>
+        {step === 'intro' && <PrimaryButton styles={styles} label={t('ob.start')} onPress={() => go('setup')} />}
+        {step === 'lang' && <PrimaryButton styles={styles} label={t('ob.continue')} onPress={() => go('goals')} />}
+        {step === 'goals' && (
+          <PrimaryButton styles={styles} label={t('ob.continue')} disabled={goals.length === 0} onPress={() => go('minutes')} />
+        )}
+        {step === 'minutes' && <PrimaryButton styles={styles} label={t('ob.continue')} onPress={() => go('location')} />}
+        {step === 'plan' && <PrimaryButton styles={styles} label={t('ob.savePlan')} onPress={finish} />}
+      </View>
     </SafeAreaView>
   );
+}
+
+// ── Steps ──────────────────────────────────────────────────────────────
+
+type S = ReturnType<typeof makeStyles>;
+
+function Intro({ styles, colors, onDone, reduceMotion }: {
+  styles: S; colors: AppColors; onDone: () => void; reduceMotion: boolean;
+}) {
+  const { t } = useTheme();
+  const [i, setI] = useState(0);
+  const fill = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    fill.setValue(0);
+    const anim = Animated.timing(fill, { toValue: 1, duration: INTRO_MS, easing: Easing.linear, useNativeDriver: false });
+    anim.start(({ finished }) => {
+      if (!finished) return;
+      if (i < INTRO.length - 1) setI(i + 1);
+    });
+    return () => anim.stop();
+  }, [i, fill]);
+
+  const slide = INTRO[i];
+  return (
+    <View style={styles.introWrap}>
+      <View style={styles.segments}>
+        {INTRO.map((_, k) => (
+          <View key={k} style={styles.segment}>
+            <Animated.View
+              style={[
+                styles.segmentFill,
+                {
+                  width: k < i ? '100%' : k > i ? '0%'
+                    : (reduceMotion ? '100%' : fill.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] })),
+                },
+              ]}
+            />
+          </View>
+        ))}
+      </View>
+
+      <Pressable
+        style={styles.introTap}
+        onPress={() => (i < INTRO.length - 1 ? setI(i + 1) : onDone())}
+        accessibilityRole="button"
+        accessibilityLabel={t(slide.title)}
+      >
+        <ArchCard style={styles.introArch}>
+          <Glyph name={slide.icon} size={96} colors={colors} />
+        </ArchCard>
+        <Text style={styles.bigTitle}>{t(slide.title)}</Text>
+        <Text style={styles.lead}>{t(slide.sub)}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function Interstitial({ styles, text, onDone }: { styles: S; text: string; onDone: () => void }) {
+  useEffect(() => {
+    const id = setTimeout(onDone, 1700);
+    return () => clearTimeout(id);
+  }, [onDone]);
+  return (
+    <View style={styles.center}>
+      <Text style={styles.bigTitle}>{text}</Text>
+    </View>
+  );
+}
+
+function Question({ styles, title, sub, children }: {
+  styles: S; title: string; sub?: string; children: React.ReactNode;
+}) {
+  return (
+    <View style={styles.question}>
+      <Text style={styles.qTitle}>{title}</Text>
+      {!!sub && <Text style={styles.qSub}>{sub}</Text>}
+      <View style={styles.options}>{children}</View>
+    </View>
+  );
+}
+
+function MinutesStep({ styles, plan, setPlan, hapticsEnabled }: {
+  styles: S; plan: TimePerDay; setPlan: (p: TimePerDay) => void; hapticsEnabled: boolean;
+}) {
+  const { t } = useTheme();
+  const current = PLANS.find((p) => p.minutes === plan)!;
+  return (
+    <View style={styles.question}>
+      <Text style={styles.qTitle}>{t('ob.minutesQ')}</Text>
+      <View style={styles.minutesBlock}>
+        <Text style={styles.minutesNum}>{plan}</Text>
+        <Text style={styles.minutesUnit}>{t('ob.minutesUnit')}</Text>
+      </View>
+      <View style={styles.stepper} accessibilityRole="radiogroup">
+        {PLANS.map((p) => {
+          const on = p.minutes === plan;
+          return (
+            <Pressable
+              key={p.minutes}
+              onPress={() => { triggerHaptic(hapticsEnabled, 'light'); setPlan(p.minutes); }}
+              style={[styles.stepperItem, on && styles.stepperItemOn]}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: on }}
+            >
+              <Text style={[styles.stepperText, on && styles.stepperTextOn]}>{p.minutes}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={styles.estimate}>{t('ob.minutesEst', { ayahs: current.ayahs, time: t(current.time) })}</Text>
+    </View>
+  );
+}
+
+function LocationStep({ styles, colors, onDone }: {
+  styles: S; colors: AppColors; onDone: (place: string | null) => void;
+}) {
+  const { t } = useTheme();
+  const [busy, setBusy] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const [city, setCity] = useState('');
+  const [failed, setFailed] = useState<'gps' | 'city' | null>(null);
+
+  const apply = async (
+    resolve: () => Promise<{ latitude: number; longitude: number; label: string } | null>,
+    source: 'gps' | 'city',
+  ) => {
+    setBusy(true);
+    setFailed(null);
+    const loc = await resolve().catch(() => null);
+    if (!loc) { setBusy(false); setFailed(source); return; }
+    await setPrayerLocation({ ...loc, source });
+    // Prayer times, adhan notifications and widgets all come from this sync.
+    // It runs in the background: onboarding never waits on the network or the
+    // alarm scheduler, and the app syncs again after sign-in anyway.
+    syncPrayerData(true).catch(() => null);
+    setBusy(false);
+    onDone(loc.label);
+  };
+
+  return (
+    <View style={styles.question}>
+      <ArchCard style={styles.smallArch}>
+        <Glyph name="pray" size={64} colors={colors} />
+      </ArchCard>
+      <Text style={styles.qTitle}>{t('ob.locQ')}</Text>
+      <Text style={styles.qSub}>{t('ob.locSub')}</Text>
+
+      <View style={styles.stack}>
+        {busy ? (
+          <ActivityIndicator color={colors.primary} style={{ marginVertical: 18 }} />
+        ) : typing ? (
+          <View style={styles.cityRow}>
+            <Search size={18} color={colors.textMuted} />
+            <TextInput
+              style={styles.cityInput}
+              placeholder={t('ob.locCityPh')}
+              placeholderTextColor={colors.textMuted}
+              value={city}
+              onChangeText={(v) => { setCity(v); setFailed(null); }}
+              autoFocus
+              returnKeyType="search"
+              onSubmitEditing={() => city.trim() && apply(() => geocodeCity(city.trim()), 'city')}
+            />
+            <Pressable onPress={() => city.trim() && apply(() => geocodeCity(city.trim()), 'city')} hitSlop={8}>
+              <Text style={styles.cityFind}>{t('ob.locFind')}</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <>
+            <PrimaryButton
+              styles={styles}
+              label={t('ob.locUse')}
+              icon={<MapPin size={18} color={colors.onPrimary} />}
+              onPress={() => apply(getDeviceLocation, 'gps')}
+            />
+            <SecondaryButton styles={styles} label={t('ob.locCity')} onPress={() => setTyping(true)} />
+          </>
+        )}
+        {failed && <Text style={styles.error}>{t(failed === 'gps' ? 'ob.locGpsFailed' : 'ob.locFailed')}</Text>}
+        {!busy && <TextButton styles={styles} label={t('ob.notNow')} onPress={() => onDone(null)} />}
+      </View>
+    </View>
+  );
+}
+
+function NotifStep({ styles, colors, onDone }: { styles: S; colors: AppColors; onDone: () => void }) {
+  const { t, pn } = useTheme();
+  const [busy, setBusy] = useState(false);
+  const ask = async () => {
+    setBusy(true);
+    await Notifications.requestPermissionsAsync().catch(() => null);
+    setBusy(false);
+    onDone();
+  };
+  return (
+    <View style={styles.question}>
+      {/* What the user is agreeing to, shown before Android asks. */}
+      <View style={styles.mockNotif}>
+        <View style={styles.mockIcon}>
+          <Image source={PRAY_ICON} style={styles.mockIconImg} resizeMode="contain" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.mockApp}>DeenQuest</Text>
+          <Text style={styles.mockTitle}>{pn('Asr')}</Text>
+          <Text style={styles.mockBody}>{t('ob.notifMockBody')}</Text>
+        </View>
+      </View>
+      <Text style={styles.qTitle}>{t('ob.notifQ')}</Text>
+      <Text style={styles.qSub}>{t('ob.notifSub')}</Text>
+      <View style={styles.stack}>
+        {busy
+          ? <ActivityIndicator color={colors.primary} style={{ marginVertical: 18 }} />
+          : <PrimaryButton styles={styles} label={t('ob.notifOn')} onPress={ask} />}
+        {!busy && <TextButton styles={styles} label={t('ob.notNow')} onPress={onDone} />}
+      </View>
+    </View>
+  );
+}
+
+function Preparing({ styles, onDone, reduceMotion }: { styles: S; onDone: () => void; reduceMotion: boolean }) {
+  const { t } = useTheme();
+  const fill = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(fill, {
+      toValue: 1, duration: reduceMotion ? 300 : 1800, easing: Easing.inOut(Easing.cubic), useNativeDriver: false,
+    }).start(({ finished }) => finished && onDone());
+  }, [fill, onDone, reduceMotion]);
+  return (
+    <View style={[styles.center, { alignItems: 'stretch' }]}>
+      <Text style={styles.preparing}>{t('ob.preparing')}</Text>
+      <View style={styles.prepTrack}>
+        <Animated.View style={[styles.prepFill, { width: fill.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />
+      </View>
+    </View>
+  );
+}
+
+// ── Pieces ─────────────────────────────────────────────────────────────
+
+function Glyph({ name, size, colors }: { name: IconName | 'pray'; size: number; colors: AppColors }) {
+  if (name === 'pray') {
+    return <Image source={PRAY_ICON} style={{ width: size, height: size, tintColor: colors.primary }} resizeMode="contain" />;
+  }
+  return <Icon name={name} size={size} color={colors.primary} shade={colors.primaryDark} />;
+}
+
+function OptionPill({ styles, colors, label, icon, selected, onPress }: {
+  styles: S; colors: AppColors; label: string; icon?: IconName | 'pray'; selected: boolean; onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.pill, selected && styles.pillOn, pressed && styles.pressed]}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: selected }}
+    >
+      {icon && <Glyph name={icon} size={26} colors={colors} />}
+      <Text style={styles.pillText}>{label}</Text>
+      <View style={[styles.check, selected && styles.checkOn]}>
+        {selected && <Check size={14} color={colors.onPrimary} strokeWidth={3} />}
+      </View>
+    </Pressable>
+  );
+}
+
+function PrimaryButton({ styles, label, onPress, disabled, icon }: {
+  styles: S; label: string; onPress: () => void; disabled?: boolean; icon?: React.ReactNode;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [styles.primary, disabled && styles.disabled, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
+    >
+      {icon}
+      <Text style={styles.primaryText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function SecondaryButton({ styles, label, onPress }: { styles: S; label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]} accessibilityRole="button">
+      <Text style={styles.secondaryText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function TextButton({ styles, label, onPress }: { styles: S; label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={styles.textBtn} hitSlop={6} accessibilityRole="button">
+      <Text style={styles.textBtnText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function makeStyles(colors: AppColors, lang: string) {
+  const f = fontsFor(lang);
+  return StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.bg },
+    body: { flex: 1 },
+    center: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 28, gap: 14 },
+    hidden: { opacity: 0 },
+
+    topBar: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingTop: 12 },
+    backBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+    backBtnSpacer: { width: 44 },
+    progressTrack: { flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.raised, overflow: 'hidden' },
+    progressFill: { height: '100%', borderRadius: 3, backgroundColor: colors.primary },
+
+    introWrap: { flex: 1, paddingTop: 12 },
+    segments: { flexDirection: 'row', gap: 6, paddingHorizontal: 20 },
+    segment: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.raised, overflow: 'hidden' },
+    segmentFill: { height: '100%', backgroundColor: colors.primary },
+    introTap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, gap: 14 },
+    introArch: { width: 230, marginBottom: 18 },
+    planArch: { width: 200, marginBottom: 10 },
+    smallArch: { width: 150, alignSelf: 'center', marginBottom: 8 },
+
+    bigTitle: {
+      fontFamily: f.display, fontSize: 34, lineHeight: 40, color: colors.text,
+      textAlign: 'center', letterSpacing: -0.2,
+    },
+    lead: { fontFamily: f.body, fontSize: 17, lineHeight: 25, color: colors.textSub, textAlign: 'center', maxWidth: 340 },
+    note: { fontFamily: f.semi, fontSize: 15, color: colors.textMuted, textAlign: 'center' },
+
+    question: { flex: 1, paddingHorizontal: 20, paddingTop: 28, gap: 8 },
+    qTitle: { fontFamily: f.display, fontSize: 30, lineHeight: 36, color: colors.text, textAlign: 'center', letterSpacing: -0.5 },
+    qSub: { fontFamily: f.body, fontSize: 16, lineHeight: 23, color: colors.textMuted, textAlign: 'center' },
+    options: { gap: 10, marginTop: 22 },
+
+    pill: {
+      flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 64,
+      paddingHorizontal: 20, borderRadius: RADIUS.full, backgroundColor: colors.surface,
+      borderWidth: 2, borderColor: 'transparent',
+    },
+    pillOn: { borderColor: colors.primary, backgroundColor: colors.primaryBg },
+    pillText: { flex: 1, fontFamily: f.semi, fontSize: 17, color: colors.text },
+    check: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+    checkOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+
+    minutesBlock: { alignItems: 'center', marginTop: 36 },
+    minutesNum: { fontFamily: f.display, fontSize: 112, lineHeight: 120, color: colors.text, fontVariant: ['tabular-nums'] },
+    minutesUnit: { fontFamily: f.semi, fontSize: 17, color: colors.textMuted },
+    stepper: {
+      flexDirection: 'row', marginTop: 36, padding: 6, gap: 6,
+      backgroundColor: colors.surface, borderRadius: RADIUS.full,
+    },
+    stepperItem: { flex: 1, height: 52, borderRadius: RADIUS.full, alignItems: 'center', justifyContent: 'center' },
+    stepperItemOn: { backgroundColor: colors.primary },
+    stepperText: { fontFamily: f.bold, fontSize: 18, color: colors.textSub },
+    stepperTextOn: { color: colors.onPrimary },
+    estimate: { fontFamily: f.body, fontSize: 16, lineHeight: 23, color: colors.textSub, textAlign: 'center', marginTop: 18 },
+
+    stack: { gap: 10, marginTop: 24 },
+    cityRow: {
+      flexDirection: 'row', alignItems: 'center', gap: 10, height: 56,
+      paddingHorizontal: 18, borderRadius: RADIUS.full, backgroundColor: colors.surface,
+    },
+    cityInput: { flex: 1, fontFamily: f.body, fontSize: 17, color: colors.text },
+    cityFind: { fontFamily: f.bold, fontSize: 16, color: colors.primary },
+    error: { fontFamily: f.semi, fontSize: 14, color: colors.danger, textAlign: 'center' },
+
+    mockNotif: {
+      flexDirection: 'row', gap: 12, padding: 16, borderRadius: RADIUS.lg,
+      backgroundColor: colors.surface, marginBottom: 20, marginTop: 8,
+    },
+    mockIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+    mockIconImg: { width: 26, height: 26, tintColor: colors.onPrimary },
+    mockApp: { fontFamily: f.semi, fontSize: 12, color: colors.textMuted },
+    mockTitle: { fontFamily: f.bold, fontSize: 16, color: colors.text },
+    mockBody: { fontFamily: f.body, fontSize: 14, color: colors.textSub, marginTop: 1 },
+
+    preparing: { fontFamily: f.semi, fontSize: 17, color: colors.text, marginBottom: 14 },
+    prepTrack: { height: 6, borderRadius: 3, backgroundColor: colors.raised, overflow: 'hidden' },
+    prepFill: { height: '100%', backgroundColor: colors.primary },
+
+    footer: { paddingHorizontal: 20, paddingBottom: 12, paddingTop: 8, minHeight: 72 },
+    primary: {
+      flexDirection: 'row', gap: 10, height: 56, borderRadius: RADIUS.full,
+      backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center',
+    },
+    primaryText: { fontFamily: f.bold, fontSize: 17, color: colors.onPrimary },
+    secondary: { height: 56, borderRadius: RADIUS.full, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+    secondaryText: { fontFamily: f.bold, fontSize: 17, color: colors.text },
+    textBtn: { height: 44, alignItems: 'center', justifyContent: 'center' },
+    textBtnText: { fontFamily: f.semi, fontSize: 16, color: colors.textMuted },
+    disabled: { opacity: 0.4 },
+    pressed: { opacity: 0.85, transform: [{ scale: 0.985 }] },
+  });
 }

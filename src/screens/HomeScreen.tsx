@@ -1,10 +1,12 @@
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { BookOpen, ChevronRight, Clock, Flame, MapPin, Zap } from 'lucide-react-native';
+import { BookOpen, Flame, MapPin, Zap } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Image, ImageBackground, Pressable, ScrollView, StyleSheet, Text, View,
+  ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ArchCard } from '../components/ArchCard';
+import { Icon } from '../components/Icon';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { getDailySessionCount, getUserProfile } from '../lib/firestore';
@@ -16,15 +18,14 @@ import { getSurahList } from '../services/quran-api';
 import {
   buildPrayerWindows, currentMakruh, formatRemaining, getActivePrayer, getNextPrayer, NextPrayer, to12h,
 } from '../services/prayer-api';
-import { upper } from '../lib/i18n';
 import { QuranProgress } from '../types';
-import { DEPTH, RADIUS, SHADOW, type AppColors } from '../theme';
+import { fontsFor, RADIUS, type AppColors } from '../theme';
 
 export default function HomeScreen() {
   const { uid, user } = useAuth();
-  const { colors, isDark, hapticsEnabled, t, pn, lang } = useTheme();
+  const { colors, hapticsEnabled, t, pn, lang } = useTheme();
   const navigation = useNavigation<any>();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const styles = useMemo(() => makeStyles(colors, lang), [colors, lang]);
 
   const [loading, setLoading] = useState(true);
   const [streak, setStreak] = useState(0);
@@ -37,7 +38,6 @@ export default function HomeScreen() {
   const [active, setActive] = useState<any>(null);
   const [now, setNow] = useState(new Date());
   const windowsRef = useRef<any[]>([]);
-  const [ctaPressed, setCtaPressed] = useState(false);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Prayer card (best-effort — only if a location is set).
@@ -100,136 +100,104 @@ export default function HomeScreen() {
     return () => { if (tickRef.current) clearInterval(tickRef.current); };
   }, [load]));
 
-  const displayName = user?.displayName?.split(' ')[0] ?? user?.email?.split('@')[0] ?? 'there';
+  const displayName = user?.displayName?.split(' ')[0] ?? user?.email?.split('@')[0] ?? '';
   const remaining = next ? formatRemaining(next.start.getTime() - now.getTime()) : '';
-  
   const activeRemaining = active ? formatRemaining(active.end.getTime() - now.getTime()) : '';
-  
+
   // The three makruh periods are defined once in prayer-api so this card and
   // the Salah list can never disagree about them.
   const makruhNow = useMemo(() => currentMakruh(windowsRef.current, now), [now]);
-  const isDiscouragedTime = makruhNow
+  const discouraged = makruhNow
     ? t(makruhNow.key === 'sunrise' ? 'makruh.nowSunrise'
       : makruhNow.key === 'zenith' ? 'makruh.nowZenith' : 'makruh.nowSunset')
     : null;
 
+  const startReading = () => {
+    triggerHaptic(hapticsEnabled, 'medium');
+    navigation.navigate('Reading');
+  };
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {/* Greeting */}
-        <View style={styles.greeting}>
-          <Text style={styles.greetingSub}>{t('home.salaam')}</Text>
-          <Text style={styles.greetingName}>{displayName} ✦</Text>
+        <View style={styles.header}>
+          <Text style={styles.greeting}>
+            {t('home.salaam')}{displayName ? `, ${displayName}` : ''}
+          </Text>
+          <Text style={styles.title}>{t('tab.today')}</Text>
         </View>
 
-        {/* Streak + XP */}
-        <View style={styles.statsCard}>
-          <View style={styles.statCol}>
-            <View style={styles.flameCircle}><Flame size={20} color="#FF6B35" fill="#FF6B35" /></View>
-            <View>
-              <Text style={styles.statLabel}>{t('home.streak')}</Text>
-              <Text style={styles.statValue}>{streak} <Text style={styles.statUnit}>{t('common.days')}</Text></Text>
-            </View>
-          </View>
-          <View style={styles.vDivider} />
-          <View style={styles.statCol}>
-            <View style={styles.zapCircle}><Zap size={20} color={colors.primary} fill={colors.primary} /></View>
-            <View>
-              <Text style={styles.statLabel}>{t('home.xp')}</Text>
-              <Text style={[styles.statValue, { color: colors.primaryDark }]}>{xp}</Text>
-            </View>
-          </View>
-        </View>
+        {/* The prayer niche. Inside a window the deadline leads; between
+            windows the next prayer does. */}
+        <Pressable onPress={() => navigation.navigate('Salah')} accessibilityRole="button">
+          <ArchCard>
+            {active ? (
+              <>
+                <Text style={styles.archLabel}>{t('home.endsAt', { name: pn(active.name) })}</Text>
+                <Text style={styles.archTime}>{to12h(active.end.toTimeString().slice(0, 5))}</Text>
+                <Text style={styles.archNote}>{t('home.remaining', { time: activeRemaining })}</Text>
+                <Text style={styles.archCaption}>{t('home.started', { time: to12h(active.time) })}</Text>
+              </>
+            ) : next ? (
+              <>
+                <Text style={styles.archLabel}>{t('home.nextPrayer')}</Text>
+                <Text style={styles.archName}>{pn(next.name)}</Text>
+                <Text style={styles.archTime}>{to12h(next.time)}</Text>
+                <Text style={styles.archNote}>{t('home.in', { time: remaining })}</Text>
+              </>
+            ) : (
+              <>
+                <MapPin size={22} color={colors.primary} />
+                <Text style={styles.archName}>{t('home.prayerTimes')}</Text>
+                <Text style={styles.archCaption}>{t('home.setLocation')}</Text>
+              </>
+            )}
+            {discouraged && <Text style={styles.archWarning}>{discouraged}</Text>}
+          </ArchCard>
+        </Pressable>
 
-        {/* Daily reading CTA */}
-        <ImageBackground
-          source={isDark ? require('../../elementsApp/homecardBGmoonDark.png') : require('../../elementsApp/homecardBGmoon.png')}
-          style={styles.readingCard}
-          imageStyle={styles.readingCardBg}
-        >
-          <View style={styles.readingContent}>
-            <View style={styles.readingBadge}>
-              <BookOpen size={11} color={colors.primary} />
-              <Text style={styles.readingBadgeText}>
-                {doneToday
-                  ? (sessionsToday === 1 ? t('home.sessionOne') : t('home.sessionMany', { n: sessionsToday }))
-                  : t('home.quranFinish')}
-              </Text>
-            </View>
-            <View style={styles.readingRow}>
-              <Image source={require('../../elementsApp/reading-removebg-preview.png')} style={styles.readingChar} />
-              <View style={styles.readingText}>
-                <Text style={styles.readingTitle}>{doneToday ? t('home.readMore') : t('home.todaysReading')}</Text>
-                <Text style={styles.readingSub}>
-                  {doneToday ? t('home.readMoreSub') : t('home.readingSub')}
-                </Text>
-                {progress && (
-                  <View style={styles.progressPill}>
-                    <BookOpen size={11} color={colors.primary} />
-                    <Text style={styles.progressPillText}>
-                      {surahName} · {t('home.ayah', { n: progress.ayahNumber })}
-                    </Text>
-                  </View>
-                )}
-              </View>
-            </View>
-            <Pressable
-              onPressIn={() => setCtaPressed(true)}
-              onPressOut={() => setCtaPressed(false)}
-              onPress={() => { triggerHaptic(hapticsEnabled, 'medium'); navigation.navigate('Reading'); }}
-              style={[styles.readingBtn, DEPTH.button, ctaPressed && DEPTH.buttonPressed]}
-            >
-              <Text style={styles.readingBtnText}>{doneToday ? t('home.keepGoing') : t('home.beginNow')}</Text>
-            </Pressable>
+        {/* Daily reading */}
+        <View style={styles.card}>
+          <View style={styles.cardTop}>
+            <Icon name="star" size={14} color={colors.primary} shade={colors.primaryDark} />
+            <Text style={styles.kicker}>
+              {doneToday
+                ? (sessionsToday === 1 ? t('home.sessionOne') : t('home.sessionMany', { n: sessionsToday }))
+                : t('home.quranFinish')}
+            </Text>
           </View>
-        </ImageBackground>
-
-        {/* Current prayer card */}
-        <Pressable style={styles.prayerCard} onPress={() => navigation.navigate('Salah')}>
-          {active ? (
-            <View style={{ flex: 1 }}>
-              {/* Inside a window, the deadline is what matters — how long is
-                  left to pray, not when it opened. So the end time leads and
-                  the start is demoted to a caption. */}
-              <Text style={styles.prayerLabel}>
-                {t('home.endsAt', { name: upper(lang, pn(active.name)) })}
+          <Text style={styles.cardTitle}>{doneToday ? t('home.readMore') : t('home.todaysReading')}</Text>
+          <Text style={styles.cardBody}>{doneToday ? t('home.readMoreSub') : t('home.readingSub')}</Text>
+          {progress && (
+            <View style={styles.place}>
+              <BookOpen size={14} color={colors.textMuted} />
+              <Text style={styles.placeText}>
+                {surahName}, {t('home.ayah', { n: progress.ayahNumber })}
               </Text>
-              <Text style={styles.prayerTimeHero}>
-                {to12h(active.end.toTimeString().slice(0, 5))}
-              </Text>
-              <View style={styles.prayerRemain}>
-                <Clock size={14} color={colors.primary} />
-                <Text style={styles.prayerRemainTextActive}>{t('home.remaining', { time: activeRemaining })}</Text>
-              </View>
-              <Text style={styles.prayerTimeSub}>{t('home.started', { time: to12h(active.time) })}</Text>
-              {isDiscouragedTime && (
-                <Text style={styles.prayerWarning}>{isDiscouragedTime}</Text>
-              )}
-            </View>
-          ) : next ? (
-            <View style={{ flex: 1 }}>
-              <Text style={styles.prayerLabel}>{t('home.nextPrayer')}</Text>
-              <Text style={styles.prayerName}>{pn(next.name)}</Text>
-              <Text style={styles.prayerTimeHero}>{to12h(next.time)}</Text>
-              <View style={styles.prayerRemain}>
-                <Clock size={14} color={colors.textMuted} />
-                <Text style={styles.prayerRemainText}>{t('home.in', { time: remaining })}</Text>
-              </View>
-              {isDiscouragedTime && (
-                <Text style={styles.prayerWarning}>{isDiscouragedTime}</Text>
-              )}
-            </View>
-          ) : (
-            <View style={{ flex: 1 }}>
-              <Text style={styles.prayerTimeHero}>{t('home.prayerTimes')}</Text>
-              <View style={styles.prayerRemain}>
-                <MapPin size={12} color={colors.textMuted} />
-                <Text style={styles.prayerRemainText}>{t('home.setLocation')}</Text>
-              </View>
             </View>
           )}
-          <ChevronRight size={18} color={colors.textMuted} />
-        </Pressable>
+          <Pressable
+            onPress={startReading}
+            style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
+            accessibilityRole="button"
+          >
+            <Text style={styles.buttonText}>{doneToday ? t('home.keepGoing') : t('home.beginNow')}</Text>
+          </Pressable>
+        </View>
+
+        {/* Streak and XP, quiet */}
+        <View style={styles.strip}>
+          <View style={styles.stripItem}>
+            <Flame size={18} color={colors.primary} fill={colors.primary} />
+            <Text style={styles.stripValue}>{streak}</Text>
+            <Text style={styles.stripLabel}>{t('home.streak')}</Text>
+          </View>
+          <View style={styles.stripItem}>
+            <Zap size={18} color={colors.primary} fill={colors.primary} />
+            <Text style={styles.stripValue}>{xp}</Text>
+            <Text style={styles.stripLabel}>{t('home.xp')}</Text>
+          </View>
+        </View>
 
         {loading && <ActivityIndicator color={colors.primary} style={{ marginTop: 12 }} />}
       </ScrollView>
@@ -237,79 +205,46 @@ export default function HomeScreen() {
   );
 }
 
-function makeStyles(colors: AppColors) {
+function makeStyles(colors: AppColors, lang: string) {
+  const f = fontsFor(lang);
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.bg },
-    scroll: { paddingBottom: 100, paddingTop: 12, gap: 4 },
+    scroll: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 32, gap: 14 },
 
-    greeting: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 8 },
-    greetingSub: { fontSize: 13, color: colors.textMuted, fontWeight: '600' },
-    greetingName: { fontSize: 24, color: colors.text, fontWeight: '800' },
+    header: { gap: 2, marginBottom: 6 },
+    greeting: { fontFamily: f.body, fontSize: 15, color: colors.textMuted },
+    title: { fontFamily: f.display, fontSize: 40, lineHeight: 46, color: colors.text, letterSpacing: -0.8 },
 
-    statsCard: {
-      flexDirection: 'row', alignItems: 'center',
-      marginHorizontal: 16, marginBottom: 8,
-      backgroundColor: colors.card, borderRadius: RADIUS.xl,
-      borderWidth: 1, borderColor: colors.cardBorder,
-      borderBottomWidth: 3, borderBottomColor: colors.cardBorder,
-      padding: 14,
+    archLabel: { fontFamily: f.semi, fontSize: 14, color: colors.textMuted, textAlign: 'center' },
+    archName: { fontFamily: f.displayBold, fontSize: 24, color: colors.textSub, marginTop: 6, textAlign: 'center' },
+    archTime: {
+      fontFamily: f.display, fontSize: 58, lineHeight: 64, color: colors.text,
+      letterSpacing: -1.5, marginTop: 4, fontVariant: ['tabular-nums'],
     },
-    statCol: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-    flameCircle: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#FFF0EB', alignItems: 'center', justifyContent: 'center' },
-    zapCircle: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.primaryBg, alignItems: 'center', justifyContent: 'center' },
-    vDivider: { width: 1, height: 44, backgroundColor: colors.cardBorder, marginHorizontal: 8 },
-    statLabel: { fontSize: 10, fontWeight: '700', color: colors.textMuted, letterSpacing: 0.8 },
-    statValue: { fontSize: 18, fontWeight: '800', color: colors.text, lineHeight: 24 },
-    statUnit: { fontSize: 12, fontWeight: '600', color: colors.textMuted },
+    archNote: { fontFamily: f.bold, fontSize: 16, color: colors.primary, marginTop: 6 },
+    archCaption: { fontFamily: f.body, fontSize: 13, color: colors.textMuted, marginTop: 8, textAlign: 'center' },
+    archWarning: { fontFamily: f.semi, fontSize: 13, color: colors.danger, marginTop: 12, textAlign: 'center' },
 
-    readingCard: {
-      marginHorizontal: 16, marginTop: 8, borderRadius: RADIUS.xl,
-      overflow: 'hidden', marginBottom: 12, backgroundColor: colors.bgDeep, ...SHADOW.strong,
+    card: { backgroundColor: colors.surface, borderRadius: RADIUS.lg, padding: 20, gap: 8 },
+    cardTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    kicker: { fontFamily: f.semi, fontSize: 13, color: colors.primary },
+    cardTitle: { fontFamily: f.display, fontSize: 26, lineHeight: 31, color: colors.text, letterSpacing: -0.4 },
+    cardBody: { fontFamily: f.light, fontSize: 16, lineHeight: 23, color: colors.textSub },
+    place: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+    placeText: { fontFamily: f.semi, fontSize: 14, color: colors.textMuted },
+    button: {
+      marginTop: 10, backgroundColor: colors.primary, borderRadius: RADIUS.full,
+      height: 54, alignItems: 'center', justifyContent: 'center',
     },
-    readingCardBg: { borderRadius: RADIUS.xl, opacity: 0.7 },
-    readingContent: { padding: 16, gap: 12 },
-    readingBadge: {
-      flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start',
-      backgroundColor: 'rgba(255,255,255,0.85)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: RADIUS.full,
-    },
-    readingBadgeText: { color: colors.primary, fontSize: 11, fontWeight: '700' },
-    readingRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    readingChar: { width: 84, height: 104, resizeMode: 'contain' },
-    readingText: { flex: 1, gap: 4 },
-    readingTitle: { color: colors.text, fontSize: 18, fontWeight: '800', lineHeight: 24, letterSpacing: -0.3 },
-    readingSub: { color: colors.textSub, fontSize: 12 },
-    progressPill: {
-      flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, alignSelf: 'flex-start',
-      backgroundColor: colors.primaryBg, borderRadius: 20, paddingHorizontal: 8, paddingVertical: 3,
-      borderWidth: 1, borderColor: colors.cardBorder,
-    },
-    progressPillText: { color: colors.primary, fontSize: 11, fontWeight: '700' },
-    readingBtn: { backgroundColor: colors.primary, borderRadius: RADIUS.xl, paddingVertical: 15, alignItems: 'center' },
-    readingBtnText: { color: colors.white, fontSize: 16, fontWeight: '800', letterSpacing: 0.3 },
+    buttonPressed: { opacity: 0.85, transform: [{ scale: 0.985 }] },
+    buttonText: { fontFamily: f.bold, fontSize: 17, color: colors.onPrimary },
 
-    prayerCard: {
-      flexDirection: 'row', alignItems: 'center', gap: 14,
-      marginHorizontal: 16, marginTop: 8, marginBottom: 12,
-      backgroundColor: colors.card, borderRadius: RADIUS.xl,
-      borderWidth: 1.5, borderColor: colors.cardBorder,
-      padding: 24, minHeight: 200, ...SHADOW.card,
+    strip: { flexDirection: 'row', gap: 10 },
+    stripItem: {
+      flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8,
+      backgroundColor: colors.surface, borderRadius: RADIUS.full, paddingHorizontal: 16, height: 52,
     },
-    prayerIcon: {
-      width: 46, height: 46, borderRadius: 14, backgroundColor: colors.primaryBg,
-      alignItems: 'center', justifyContent: 'center',
-    },
-    prayerIconImg: { width: 28, height: 28, tintColor: colors.primary },
-    prayerLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '800', letterSpacing: 0.9 },
-    prayerName: { color: colors.textSub, fontSize: 20, fontWeight: '800', marginTop: 6, letterSpacing: -0.3 },
-    // The headline number: large enough to read at a glance from across a room.
-    prayerTimeHero: {
-      color: colors.text, fontSize: 46, fontWeight: '800',
-      marginTop: 6, letterSpacing: -1.5,
-    },
-    prayerTimeSub: { color: colors.textMuted, fontSize: 12, fontWeight: '600', marginTop: 10 },
-    prayerRemain: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14 },
-    prayerRemainText: { color: colors.textMuted, fontSize: 14, fontWeight: '600' },
-    prayerRemainTextActive: { color: colors.primary, fontSize: 15, fontWeight: '700' },
-    prayerWarning: { color: '#FF6B35', fontSize: 11, fontWeight: '600', marginTop: 10, fontStyle: 'italic' },
+    stripValue: { fontFamily: f.display, fontSize: 20, color: colors.text },
+    stripLabel: { fontFamily: f.body, fontSize: 14, color: colors.textMuted },
   });
 }

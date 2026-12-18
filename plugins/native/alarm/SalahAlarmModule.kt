@@ -53,6 +53,22 @@ class SalahAlarmModule(reactContext: ReactApplicationContext) :
     override fun onHostDestroy() {}
 
     /**
+     * Restart DeenQuest from its launcher activity. Android only applies a
+     * layout-direction change (I18nManager.forceRTL, for Urdu / Arabic /
+     * Persian) on a fresh process, so the language picker calls this after
+     * switching between a left-to-right and a right-to-left language.
+     */
+    @ReactMethod
+    fun restartApp() {
+        val ctx = reactApplicationContext
+        val launch = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName) ?: return
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        ctx.currentActivity?.finishAffinity()
+        ctx.startActivity(launch)
+        Runtime.getRuntime().exit(0)
+    }
+
+    /**
      * Arm a real alarm `seconds` from now for `name`. It goes through the same
      * receiver, ringer and lock-screen path as a prayer alarm, so a user can
      * lock the phone and hear exactly what they will hear at prayer time.

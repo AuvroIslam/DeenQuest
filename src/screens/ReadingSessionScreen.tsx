@@ -10,11 +10,12 @@ import { completeReadingSession, getUserProfile } from '../lib/firestore';
 import { triggerHaptic } from '../lib/haptics';
 import { getSurahList } from '../services/quran-api';
 import { AYAHS_PER_SESSION, normalizeTimePerDay, TimePerDay } from '../types';
-import { DEPTH, RADIUS, SHADOW } from '../theme';
+import { DEPTH, fontsFor, RADIUS } from '../theme';
+import { Icon } from '../components/Icon';
 
 export default function ReadingSessionScreen() {
   const { uid } = useAuth();
-  const { colors, hapticsEnabled, t } = useTheme();
+  const { colors, hapticsEnabled, t, lang } = useTheme();
   const navigation = useNavigation<any>();
 
   const [loading, setLoading] = useState(true);
@@ -64,41 +65,27 @@ export default function ReadingSessionScreen() {
 
   const ayahCount = AYAHS_PER_SESSION[timePerDay];
 
+  const f = fontsFor(lang);
   const styles = useMemo(() => StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.bg },
-    header: {
-      flexDirection: 'row', alignItems: 'center', gap: 12,
-      paddingHorizontal: 16, paddingVertical: 12,
-    },
-    closeBtn: {
-      width: 36, height: 36, borderRadius: 18,
-      backgroundColor: colors.surfaceDark,
-      alignItems: 'center', justifyContent: 'center',
-    },
-    headerTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
+    header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+    closeBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+    headerTitle: { fontFamily: f.semi, color: colors.textSub, fontSize: 16 },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 
-    doneWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 18 },
-    doneChar: { width: 150, height: 150, resizeMode: 'contain' },
-    doneTitle: { color: colors.text, fontSize: 26, fontWeight: '800', textAlign: 'center' },
-    doneSub: { color: colors.textSub, fontSize: 15, textAlign: 'center', lineHeight: 22 },
-    statsRow: { flexDirection: 'row', gap: 12, marginTop: 4 },
-    statCard: {
-      alignItems: 'center', gap: 4, paddingVertical: 14, paddingHorizontal: 22,
-      backgroundColor: colors.card, borderRadius: RADIUS.xl,
-      borderWidth: 1.5, borderColor: colors.cardBorder, ...SHADOW.card,
-    },
-    statValue: { color: colors.text, fontSize: 20, fontWeight: '800' },
-    statLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '700', letterSpacing: 0.6 },
-    btnPrimary: {
-      backgroundColor: colors.primary, borderRadius: RADIUS.xl,
-      paddingVertical: 16, alignItems: 'center', width: '100%',
-      ...SHADOW.glow(colors.primary), ...DEPTH.button,
-    },
-    btnPrimaryText: { color: colors.white, fontSize: 16, fontWeight: '700' },
-    btnGhost: { paddingVertical: 12, alignItems: 'center', width: '100%' },
-    btnGhostText: { color: colors.primary, fontSize: 15, fontWeight: '700' },
-  }), [colors]);
+    doneWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 16 },
+    doneChar: { width: 128, height: 128, borderRadius: 64, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+    doneTitle: { fontFamily: f.display, color: colors.text, fontSize: 34, lineHeight: 40, textAlign: 'center', letterSpacing: -0.6 },
+    doneSub: { fontFamily: f.body, color: colors.textSub, fontSize: 16, textAlign: 'center', lineHeight: 23 },
+    statsRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
+    statCard: { alignItems: 'center', gap: 2, paddingVertical: 16, paddingHorizontal: 24, backgroundColor: colors.surface, borderRadius: RADIUS.lg },
+    statValue: { fontFamily: f.display, color: colors.text, fontSize: 26 },
+    statLabel: { fontFamily: f.body, color: colors.textMuted, fontSize: 13 },
+    btnPrimary: { backgroundColor: colors.primary, borderRadius: RADIUS.full, height: 56, alignItems: 'center', justifyContent: 'center', width: '100%' },
+    btnPrimaryText: { fontFamily: f.bold, color: colors.onPrimary, fontSize: 17 },
+    btnGhost: { height: 48, alignItems: 'center', justifyContent: 'center', width: '100%' },
+    btnGhostText: { fontFamily: f.bold, color: colors.primary, fontSize: 16 },
+  }), [colors, f]);
 
   if (loading) {
     return (
@@ -112,7 +99,9 @@ export default function ReadingSessionScreen() {
     return (
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <View style={styles.doneWrap}>
-          <Image source={require('../../elementsApp/celebrating-removebg-preview.png')} style={styles.doneChar} />
+          <View style={styles.doneChar}>
+            <Icon name="quran" size={64} color={colors.primary} shade={colors.primaryDark} />
+          </View>
           <Text style={styles.doneTitle}>{t('rs.done')}</Text>
           <Text style={styles.doneSub}>{t('rs.doneSub')}</Text>
           <View style={styles.statsRow}>

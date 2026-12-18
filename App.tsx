@@ -4,7 +4,7 @@ import { createNavigationContainerRef, DefaultTheme, NavigationContainer } from 
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, ImageBackground, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, AppState, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
@@ -15,7 +15,6 @@ import AppNavigator from './src/navigation/AppNavigator';
 import AuthScreen from './src/screens/AuthScreen';
 import GoalSetupScreen, { GOAL_SET_KEY } from './src/screens/GoalSetupScreen';
 import OnboardingScreen, { ONBOARDING_KEY } from './src/screens/OnboardingScreen';
-import { LIGHT_COLORS } from './src/theme';
 
 // Configure Google Sign-In once at startup
 GoogleSignin.configure({
@@ -24,12 +23,11 @@ GoogleSignin.configure({
 
 const navigationRef = createNavigationContainerRef<any>();
 
-const AppBg = require('./elementsApp/AppBg.png');
-const AppBgDark = require('./elementsApp/AppBgDark.png');
 const NAV_THEME = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: 'transparent' } };
 
 function RootNavigator() {
   const { user, uid, loading } = useAuth();
+  const { colors } = useTheme();
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
   const [goalSet, setGoalSet] = useState<boolean | null>(null);
   const notifSubRef = useRef<Notifications.EventSubscription | null>(null);
@@ -84,12 +82,12 @@ function RootNavigator() {
   }, []);
 
   if (loading || onboarded === null) {
-    return <View style={styles.loading}><ActivityIndicator size="large" color={LIGHT_COLORS.primary} /></View>;
+    return <View style={styles.loading}><ActivityIndicator size="large" color={colors.primary} /></View>;
   }
   if (!onboarded) return <OnboardingScreen onDone={() => setOnboarded(true)} />;
   if (!user) return <AuthScreen />;
   if (goalSet === null) {
-    return <View style={styles.loading}><ActivityIndicator size="large" color={LIGHT_COLORS.primary} /></View>;
+    return <View style={styles.loading}><ActivityIndicator size="large" color={colors.primary} /></View>;
   }
   if (!goalSet) return <GoalSetupScreen uid={uid!} onDone={() => setGoalSet(true)} />;
 
@@ -101,13 +99,14 @@ function RootNavigator() {
 }
 
 function ThemedApp() {
-  const { isDark } = useTheme();
+  const { isDark, colors } = useTheme();
+  // One flat page colour behind everything; screens stay transparent on top.
   return (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} translucent backgroundColor="transparent" />
-      <ImageBackground source={isDark ? AppBgDark : AppBg} style={{ flex: 1 }} resizeMode="cover">
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
         <RootNavigator />
-      </ImageBackground>
+      </View>
     </>
   );
 }

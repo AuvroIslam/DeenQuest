@@ -12,6 +12,8 @@ export interface WidgetPalette {
   /** Frosted-glass sheen: a soft vertical gradient plus a bright hairline edge. */
   glass?: { from: WColor; to: WColor; border: WColor };
   next: WColor;      // highlighted "next prayer" tile
+  /** Text on the next-prayer tile. */
+  onNext: WColor;
   active: WColor;    // tile for the prayer window we're currently in
   transparent: WColor;
   primary: WColor;   // next-prayer time accent
@@ -22,38 +24,42 @@ export interface WidgetPalette {
   warn: WColor;
 }
 
+// Emerald & gold, matching the app (src/theme.ts).
 export const DARK_WIDGET: WidgetPalette = {
-  bg: '#1A1240',
-  next: '#7C3AED',
-  active: '#2D1F6E',
+  bg: '#13221F',
+  next: '#CFA14A',
+  onNext: '#0B1413',
+  active: '#1F332D',
   transparent: '#00000000',
-  primary: '#A78BFA',
-  text: '#F0EEFF',
-  textDim: '#EDE9FE',
-  muted: '#9D99CC',
-  warn: '#FCA5A5',
+  primary: '#CFA14A',
+  text: '#ECEAE4',
+  textDim: '#CFC7B6',
+  muted: '#A8B3A6',
+  warn: '#E9A08C',
 };
 
 export const LIGHT_WIDGET: WidgetPalette = {
-  bg: 'rgba(255, 255, 255, 0.44)',
+  bg: 'rgba(251, 247, 236, 0.52)',
   glass: {
     // The fill, not the frost, is what makes the text readable over a busy
     // wallpaper. The texture was carrying that job before and lost — it went
     // milky without ever getting opaque enough to sit type on. So the frost is
     // thinned (see scripts/build-widget-assets.mjs) and the fill picks up the
-    // slack: denser here, still translucent enough to read as glass.
-    from: 'rgba(255, 255, 255, 0.60)',
-    to: 'rgba(255, 255, 255, 0.38)',
-    border: 'rgba(255, 255, 255, 0.88)',
+    // slack: denser here, still translucent enough to read as glass. The tint
+    // is parchment, not white, to match the app's light theme.
+    from: 'rgba(251, 247, 236, 0.72)',
+    to: 'rgba(246, 240, 226, 0.50)',
+    border: 'rgba(255, 253, 245, 0.90)',
   },
-  next: '#7C3AED',
-  active: 'rgba(124, 58, 237, 0.16)',
+  next: '#0F5A50',
+  onNext: '#F5F4EF',
+  active: 'rgba(31, 92, 70, 0.14)',
   transparent: '#00000000',
-  primary: '#6D28D9',
-  text: '#1E1B4B',
-  textDim: '#F5F3FF',
-  muted: '#5B5486',
-  warn: '#B91C1C',
+  primary: '#0F5A50',
+  text: '#141D1B',
+  textDim: '#3F4A42',
+  muted: '#4F5A50',
+  warn: '#A8432F',
 };
 
 export type WidgetTheme = 'light' | 'dark';

@@ -10,13 +10,14 @@ import { useTheme } from '../context/ThemeContext';
 import { getBookmarks, toggleBookmark } from '../lib/firestore';
 import { AyahQueuePlayer, formatRate, nextRate } from '../lib/quran-audio';
 import { getSurah, getSurahList, SurahAyah, SurahMeta } from '../services/quran-api';
-import { RADIUS, SHADOW, type AppColors } from '../theme';
+import { fontsFor, RADIUS, type AppColors } from '../theme';
+import { Icon } from '../components/Icon';
 import BookmarkCollectionModal from '../components/BookmarkCollectionModal';
 
 export default function QuranScreen() {
   const { uid } = useAuth();
-  const { colors, translationId, reciteRate, setReciteRate, t } = useTheme();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const { colors, translationId, reciteRate, setReciteRate, t, lang } = useTheme();
+  const styles = useMemo(() => makeStyles(colors, lang), [colors, lang]);
   const [chapters, setChapters] = useState<SurahMeta[]>([]);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -284,6 +285,9 @@ export default function QuranScreen() {
           renderItem={({ item }) => (
             <Pressable style={styles.surahRow} onPress={() => openChapter(item)}>
               <View style={styles.surahNum}>
+                <View style={StyleSheet.absoluteFill}>
+                  <Icon name="star" size={40} color={colors.raised} shade={colors.raised} />
+                </View>
                 <Text style={styles.surahNumText}>{item.number}</Text>
               </View>
               <View style={styles.surahInfo}>
@@ -308,8 +312,8 @@ function AyahCard({ ayah, isSelected, isPlaying, isLoading, isBookmarked, onPlay
   isBookmarked?: boolean; onPlay: () => void; onBookmark?: () => void;
 }) {
   const [meaningOpen, setMeaningOpen] = useState(false);
-  const { colors, t } = useTheme();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const { colors, t, lang } = useTheme();
+  const styles = useMemo(() => makeStyles(colors, lang), [colors, lang]);
 
   return (
     <View style={[styles.ayahCard, isSelected && styles.ayahCardActive]}>
@@ -368,137 +372,91 @@ function AyahCard({ ayah, isSelected, isPlaying, isLoading, isBookmarked, onPlay
   );
 }
 
-function makeStyles(colors: AppColors) {
+function makeStyles(colors: AppColors, lang: string) {
+  const f = fontsFor(lang);
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.bg },
-    header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 4 },
-    title: { color: colors.text, fontSize: 26, fontWeight: '800' },
-    sub: { color: colors.textSub, fontSize: 13 },
+    header: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 2 },
+    title: { fontFamily: f.display, fontSize: 40, lineHeight: 46, color: colors.text, letterSpacing: -0.8 },
+    sub: { fontFamily: f.body, color: colors.textMuted, fontSize: 15 },
     searchBar: {
       flexDirection: 'row', alignItems: 'center', gap: 10,
-      marginHorizontal: 16, marginVertical: 12,
-      backgroundColor: colors.card, borderRadius: RADIUS.full,
-      borderWidth: 1.5, borderColor: colors.cardBorder,
-      paddingHorizontal: 16, paddingVertical: 10, ...SHADOW.card,
+      marginHorizontal: 20, marginTop: 14, marginBottom: 12,
+      backgroundColor: colors.surface, borderRadius: RADIUS.full, paddingHorizontal: 18, height: 50,
     },
-    searchInput: { flex: 1, color: colors.text, fontSize: 14 },
-    list: { paddingHorizontal: 16, gap: 8, paddingBottom: 100 },
+    searchInput: { flex: 1, fontFamily: f.body, color: colors.text, fontSize: 16 },
+    list: { paddingHorizontal: 20, gap: 8, paddingBottom: 32 },
     surahRow: {
-      flexDirection: 'row', alignItems: 'center', gap: 12,
-      backgroundColor: colors.card, borderRadius: RADIUS.xl,
-      borderWidth: 1.5, borderColor: colors.cardBorder,
-      padding: 14, ...SHADOW.card,
+      flexDirection: 'row', alignItems: 'center', gap: 14,
+      backgroundColor: colors.surface, borderRadius: RADIUS.lg, paddingHorizontal: 16, paddingVertical: 14,
     },
-    surahNum: {
-      width: 38, height: 38, borderRadius: 19,
-      backgroundColor: colors.primaryBg,
-      alignItems: 'center', justifyContent: 'center',
-    },
-    surahNumText: { color: colors.primary, fontSize: 13, fontWeight: '800' },
+    // The surah number sits in a small 8-point star outline, like the ayah
+    // markers in a printed mushaf.
+    surahNum: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+    surahNumText: { fontFamily: f.bold, color: colors.primary, fontSize: 13, fontVariant: ['tabular-nums'] },
     surahInfo: { flex: 1 },
-    surahName: { color: colors.text, fontSize: 15, fontWeight: '700' },
-    surahMeaning: { color: colors.textSub, fontSize: 12, marginTop: 1 },
+    surahName: { fontFamily: f.displayBold, color: colors.text, fontSize: 18 },
+    surahMeaning: { fontFamily: f.body, color: colors.textMuted, fontSize: 14, marginTop: 1 },
     surahRight: { alignItems: 'flex-end', gap: 2 },
-    surahAr: { color: colors.textSub, fontSize: 18, fontWeight: '700', textAlign: 'right' },
-    surahCount: { color: colors.textMuted, fontSize: 11 },
+    surahAr: { color: colors.textSub, fontSize: 20, textAlign: 'right' },
+    surahCount: { fontFamily: f.body, color: colors.textMuted, fontSize: 12 },
 
     surahHeader: {
-      // gap tightened from 12: the speed pill is a third control in a row that
-      // already had to fit a surah name.
+      // gap tightened: the speed pill is a third control in a row that
+      // already has to fit a surah name.
       flexDirection: 'row', alignItems: 'center', gap: 8,
-      paddingHorizontal: 16, paddingVertical: 12,
-      backgroundColor: colors.card,
-      borderBottomWidth: 1, borderBottomColor: colors.cardBorder,
+      paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.bg,
+      borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line,
     },
     backBtn: { padding: 4 },
     surahHeaderText: { flex: 1, minWidth: 0 },
 
     rateBtn: {
-      minWidth: 46, height: 32, paddingHorizontal: 9, borderRadius: RADIUS.full,
-      backgroundColor: colors.primaryBg,
-      borderWidth: 1.5, borderColor: colors.cardBorder,
+      minWidth: 48, height: 34, paddingHorizontal: 10, borderRadius: RADIUS.full,
+      backgroundColor: colors.surface, borderWidth: 1.5, borderColor: 'transparent',
       alignItems: 'center', justifyContent: 'center',
     },
     rateBtnOn: { borderColor: colors.primary },
-    rateText: { color: colors.textSub, fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
+    rateText: { fontFamily: f.bold, color: colors.textSub, fontSize: 13, fontVariant: ['tabular-nums'] },
     rateTextOn: { color: colors.primary },
-    surahHeaderName: { color: colors.text, fontSize: 18, fontWeight: '800' },
-    surahHeaderAr: { color: colors.primary, fontSize: 14 },
+    surahHeaderName: { fontFamily: f.display, color: colors.text, fontSize: 22 },
+    surahHeaderAr: { color: colors.primary, fontSize: 15 },
 
     globalPlayBtn: {
-      width: 40, height: 40, borderRadius: 20,
-      backgroundColor: colors.primaryBg,
-      borderWidth: 1.5, borderColor: colors.cardBorder,
+      width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface,
       alignItems: 'center', justifyContent: 'center',
-      ...SHADOW.card,
     },
-    globalPlayBtnActive: {
-      backgroundColor: colors.primary,
-      borderColor: colors.primary,
-    },
+    globalPlayBtnActive: { backgroundColor: colors.primary },
 
     loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },
-    loadingText: { color: colors.textMuted, fontSize: 14, textAlign: 'center' },
-    retryBtn: {
-      paddingHorizontal: 24, paddingVertical: 12, borderRadius: RADIUS.full,
-      backgroundColor: colors.primaryBg, borderWidth: 1.5, borderColor: colors.primary,
-    },
-    retryText: { color: colors.primary, fontWeight: '600' },
+    loadingText: { fontFamily: f.body, color: colors.textMuted, fontSize: 15, textAlign: 'center' },
+    retryBtn: { paddingHorizontal: 24, height: 48, justifyContent: 'center', borderRadius: RADIUS.full, backgroundColor: colors.surface },
+    retryText: { fontFamily: f.bold, color: colors.primary, fontSize: 15 },
 
-    ayahList: { padding: 16, gap: 14, paddingBottom: 100 },
-    ayahCard: {
-      borderRadius: RADIUS.xl,
-      borderWidth: 1, borderColor: colors.cardBorder,
-      padding: 16, gap: 10,
-      backgroundColor: colors.card,
-      ...SHADOW.card,
-    },
-    ayahCardActive: {
-      borderColor: `${colors.primary}55`,
-      backgroundColor: colors.primaryBg,
-    },
-    ayahTopRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-    },
+    ayahList: { paddingHorizontal: 16, paddingTop: 16, gap: 12, paddingBottom: 32 },
+    ayahCard: { borderRadius: RADIUS.lg, padding: 18, gap: 12, backgroundColor: colors.surface },
+    // The ayah being recited: a gold edge, the same language as the current prayer.
+    ayahCardActive: { borderLeftWidth: 4, borderLeftColor: colors.primary, paddingLeft: 14 },
+    ayahTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
     ayahNumBadge: {
-      backgroundColor: colors.primaryBg, width: 30, height: 30,
-      borderRadius: 15, alignItems: 'center', justifyContent: 'center',
+      backgroundColor: colors.raised, minWidth: 32, height: 32, paddingHorizontal: 6,
+      borderRadius: 16, alignItems: 'center', justifyContent: 'center',
     },
     ayahNumBadgeActive: { backgroundColor: colors.primary },
-    ayahNum: { color: colors.primary, fontSize: 12, fontWeight: '800' },
-    ayahNumActive: { color: colors.white },
-    ayahArabic: {
-      color: colors.text, fontSize: 24, textAlign: 'right',
-      lineHeight: 44, writingDirection: 'rtl',
-    },
-    ayahTranslit: {
-      color: colors.textMuted, fontSize: 12, fontStyle: 'italic',
-      textAlign: 'center', lineHeight: 18,
-    },
-    meaningBox: {
-      backgroundColor: `${colors.primary}0A`,
-      borderRadius: RADIUS.lg,
-      borderWidth: 1, borderColor: `${colors.primary}22`,
-      padding: 10,
-    },
-    meaningText: { color: colors.textSub, fontSize: 13, lineHeight: 20, fontStyle: 'italic' },
+    ayahNum: { fontFamily: f.bold, color: colors.primary, fontSize: 13, fontVariant: ['tabular-nums'] },
+    ayahNumActive: { color: colors.onPrimary },
+    ayahArabic: { color: colors.text, fontSize: 28, textAlign: 'right', lineHeight: 54, writingDirection: 'rtl' },
+    ayahTranslit: { fontFamily: f.light, color: colors.textMuted, fontSize: 14, fontStyle: 'italic', lineHeight: 20 },
+    meaningBox: { backgroundColor: colors.raised, borderRadius: RADIUS.md, padding: 14 },
+    meaningText: { fontFamily: f.body, color: colors.textSub, fontSize: 16, lineHeight: 24 },
     ayahActions: {
-      flexDirection: 'row', alignItems: 'center', gap: 14, flexWrap: 'wrap',
-      marginTop: 8, paddingTop: 8,
-      borderTopWidth: 0.5, borderTopColor: colors.cardBorder,
+      flexDirection: 'row', alignItems: 'center', gap: 16, flexWrap: 'wrap',
+      paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line,
     },
-    playAyahBtn: {
-      backgroundColor: colors.primaryBg, borderRadius: RADIUS.full,
-      padding: 9, borderWidth: 1, borderColor: colors.cardBorder,
-    },
-    playAyahBtnActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-    actionBtn: {
-      flexDirection: 'row', alignItems: 'center', gap: 4,
-      paddingVertical: 2,
-    },
-    actionBtnText: { color: colors.textMuted, fontSize: 11, fontWeight: '400' },
+    playAyahBtn: { backgroundColor: colors.raised, borderRadius: RADIUS.full, padding: 10 },
+    playAyahBtnActive: { backgroundColor: colors.primary },
+    actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 4 },
+    actionBtnText: { fontFamily: f.semi, color: colors.textMuted, fontSize: 13 },
     actionBtnTextActive: { color: colors.primary },
   });
 }

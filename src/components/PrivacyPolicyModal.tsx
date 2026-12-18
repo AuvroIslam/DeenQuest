@@ -4,6 +4,7 @@
 
 import { ExternalLink, ShieldCheck, X } from 'lucide-react-native';
 import React, { useMemo } from 'react';
+import { SlideUp } from './SlideUp';
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
@@ -16,10 +17,9 @@ export default function PrivacyPolicyModal({ onClose }: { onClose: () => void })
   const insets = useSafeAreaInsets();
 
   return (
-    <Modal transparent animationType="slide" onRequestClose={onClose}>
+    <Modal transparent animationType="none" onRequestClose={onClose}>
       <Pressable style={styles.overlay} onPress={onClose}>
-        <Pressable
-          onPress={() => {}}
+        <SlideUp
           style={[styles.sheet, { paddingBottom: Math.max(20, insets.bottom + 8) }]}
         >
           <View style={styles.header}>
@@ -56,7 +56,7 @@ export default function PrivacyPolicyModal({ onClose }: { onClose: () => void })
               <Text style={styles.linkText}>{t('policy.web')}</Text>
             </Pressable>
           </ScrollView>
-        </Pressable>
+        </SlideUp>
       </Pressable>
     </Modal>
   );
@@ -66,7 +66,7 @@ function makeStyles(colors: AppColors) {
   return StyleSheet.create({
     // The same violet-tinted scrim the Profile modals use, since that is where
     // this is opened from.
-    overlay: { flex: 1, backgroundColor: 'rgba(30,27,75,0.45)', justifyContent: 'flex-end' },
+    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
     sheet: {
       backgroundColor: colors.card, maxHeight: '88%',
       borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl,
