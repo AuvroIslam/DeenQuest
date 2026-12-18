@@ -7,6 +7,7 @@ import {
   getCachedTimings,
   getPrayerLocation,
   getPrayerSettings,
+  sameSpot,
   setCachedTimings,
 } from './prayer-storage';
 
@@ -18,10 +19,14 @@ import {
 export async function getTodayTimings(forceRefresh = false): Promise<RawTimings | null> {
   const cached = await getCachedTimings();
   const today = localISODate();
-  if (!forceRefresh && cached && cached.dateISO === today) return cached;
-
   const loc = await getPrayerLocation();
   if (!loc) return cached; // no location chosen yet
+
+  // Today's cache only counts if it is for where the user now is. Without the
+  // location check, a phone that moved city kept serving the old city's times
+  // for the rest of the day.
+  const cacheFits = !!cached && cached.dateISO === today && sameSpot(cached, loc);
+  if (!forceRefresh && cacheFits) return cached;
 
   try {
     const settings = await getPrayerSettings();

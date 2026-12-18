@@ -21,7 +21,6 @@ import android.util.Log
  */
 object SalahLegacyCleanup {
     private const val TAG = "SalahReminder"
-    private const val PREFS = "deenquest_salah_reminders"
     private const val KEY_DONE = "legacy_alarms_cleared"
 
     private const val LEGACY_RECEIVER = "com.deenquest.mobile.alarm.SalahAlarmReceiver"
@@ -33,7 +32,7 @@ object SalahLegacyCleanup {
     /** Runs at most once per install; cheap boolean read on every later call. */
     fun runOnce(context: Context) {
         val ctx = context.applicationContext
-        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = SalahReminderStore.prefs(ctx)
         if (prefs.getBoolean(KEY_DONE, false)) return
 
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager

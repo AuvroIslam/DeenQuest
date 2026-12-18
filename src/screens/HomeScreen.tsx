@@ -1,6 +1,6 @@
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { BookOpen, ChevronRight, Clock, Flame, MapPin, Zap } from 'lucide-react-native';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, Image, ImageBackground, Pressable, ScrollView, StyleSheet, Text, View,
 } from 'react-native';
@@ -11,6 +11,7 @@ import { getDailySessionCount, getUserProfile } from '../lib/firestore';
 import { displayStreak, getStreakState } from '../lib/streakUtils';
 import { triggerHaptic } from '../lib/haptics';
 import { getTodayTimings } from '../lib/prayer-service';
+import { onPrayerLocationChange } from '../lib/prayer-storage';
 import { getSurahList } from '../services/quran-api';
 import {
   buildPrayerWindows, currentMakruh, formatRemaining, getActivePrayer, getNextPrayer, NextPrayer, to12h,
@@ -39,6 +40,26 @@ export default function HomeScreen() {
   const [ctaPressed, setCtaPressed] = useState(false);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  // Prayer card (best-effort — only if a location is set).
+  const loadPrayer = useCallback(async () => {
+    try {
+      const raw = await getTodayTimings();
+      if (raw) {
+        const windows = buildPrayerWindows(raw);
+        windowsRef.current = windows;
+        const nowDate = new Date();
+        setNext(getNextPrayer(windows, nowDate));
+        setActive(getActivePrayer(windows, nowDate));
+      }
+    } catch {
+      // no location yet — card falls back to a prompt
+    }
+  }, []);
+
+  // The app can notice the user has travelled while this screen is showing;
+  // the card must move to the new city's times, not wait for a refocus.
+  useEffect(() => onPrayerLocationChange(() => { loadPrayer(); }), [loadPrayer]);
+
   const load = useCallback(async () => {
     if (!uid) return;
     try {
@@ -63,20 +84,8 @@ export default function HomeScreen() {
     } finally {
       setLoading(false);
     }
-    // Prayer card (best-effort — only if a location is set)
-    try {
-      const raw = await getTodayTimings();
-      if (raw) {
-        const windows = buildPrayerWindows(raw);
-        windowsRef.current = windows;
-        const nowDate = new Date();
-        setNext(getNextPrayer(windows, nowDate));
-        setActive(getActivePrayer(windows, nowDate));
-      }
-    } catch {
-      // no location yet — card falls back to a prompt
-    }
-  }, [uid]);
+    await loadPrayer();
+  }, [uid, loadPrayer]);
 
   useFocusEffect(useCallback(() => {
     load();

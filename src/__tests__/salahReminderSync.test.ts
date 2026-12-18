@@ -90,7 +90,7 @@ describe('syncSalahReminders', () => {
     await syncSalahReminders(SETTINGS as never);
 
     expect(native.setSalahSchedule).toHaveBeenCalledTimes(1);
-    const [scheduleJson, bodiesJson] = native.setSalahSchedule.mock.calls[0];
+    const [scheduleJson, bodiesJson, labelsJson] = native.setSalahSchedule.mock.calls[0];
     const items = JSON.parse(scheduleJson);
 
     expect(items.length).toBeGreaterThan(100); // 5 prayers x 30 days
@@ -99,9 +99,41 @@ describe('syncSalahReminders', () => {
     }
     // Every prayer needs body copy, or the notification falls back to a stub.
     const bodies = JSON.parse(bodiesJson);
-    for (const p of ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']) {
+    for (const p of ['Tahajjud', 'Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']) {
       expect(typeof bodies[p]).toBe('string');
     }
+    // The alarm screen's words, so it is never stuck in English.
+    const labels = JSON.parse(labelsJson);
+    expect(labels.names.Tahajjud).toBe('Tahajjud');
+    expect(labels.dismiss).toBe('Dismiss');
+    expect(labels.title).toContain('{name}');
+  });
+
+  it('hands native Bangla copy when the app is in Bangla', async () => {
+    await AsyncStorage.setItem('@deenquest/language', 'bn');
+    await setPrayerCalendar({ key: calendarKey(LOC, SETTINGS), days: futureDays(3) });
+
+    await syncSalahReminders(SETTINGS as never);
+
+    const labels = JSON.parse(native.setSalahSchedule.mock.calls[0][2]);
+    expect(labels.names.Fajr).toBe('ফজর');
+    expect(labels.names.Tahajjud).toBe('তাহাজ্জুদ');
+  });
+
+  it('arms Tahajjud alarms even with prayer notifications off', async () => {
+    const settings = {
+      ...SETTINGS,
+      notificationsEnabled: false,
+      alarms: { Tahajjud: [{ anchor: 'end', minutes: 60 }] },
+    };
+    await setPrayerCalendar({ key: calendarKey(LOC, settings), days: futureDays(3) });
+
+    await syncSalahReminders(settings as never);
+
+    expect(native.setRemindersEnabled).toHaveBeenCalledWith(true);
+    const items = JSON.parse(native.setSalahSchedule.mock.calls[0][0]);
+    expect(items).toHaveLength(3);
+    expect(items.every((i: { n: string; k: string }) => i.n === 'Tahajjud' && i.k === 'ring')).toBe(true);
   });
 
   it('does NOT overwrite native\'s schedule when offline with a cold cache', async () => {
@@ -160,13 +192,31 @@ describe('stored alarms', () => {
     // The build before placements stored "minutes after the prayer's start".
     await writeRaw({ Asr: 40 });
     const { alarms } = await getPrayerSettings();
-    expect(alarms.Asr).toEqual({ anchor: 'start', minutes: 40 });
+    expect(alarms.Asr).toEqual([{ anchor: 'start', minutes: 40 }]);
   });
 
-  it('keeps an alarm already in the current shape', async () => {
+  it('carries a single-alarm object over as a one-item list', async () => {
+    // The build before multiple alarms stored one {anchor, minutes} per prayer.
     await writeRaw({ Isha: { anchor: 'last', minutes: 15 } });
     const { alarms } = await getPrayerSettings();
-    expect(alarms.Isha).toEqual({ anchor: 'last', minutes: 15 });
+    expect(alarms.Isha).toEqual([{ anchor: 'last', minutes: 15 }]);
+  });
+
+  it('keeps several alarms per prayer, and Tahajjud, dropping duplicates', async () => {
+    await writeRaw({
+      Fajr: [
+        { anchor: 'start', minutes: 0 },
+        { anchor: 'end', minutes: 15 },
+        { anchor: 'start', minutes: 0 },
+      ],
+      Tahajjud: [{ anchor: 'end', minutes: 60 }],
+      Dhuhr: [],
+    });
+    const { alarms } = await getPrayerSettings();
+    expect(alarms).toEqual({
+      Fajr: [{ anchor: 'start', minutes: 0 }, { anchor: 'end', minutes: 15 }],
+      Tahajjud: [{ anchor: 'end', minutes: 60 }],
+    });
   });
 
   it('drops entries it cannot make sense of rather than arming at NaN', async () => {

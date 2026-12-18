@@ -6,9 +6,10 @@ import {
   DEFAULT_LANG, loadLanguage, prayerName, saveLanguage, translate,
   type Lang, type StringKey, type TVars,
 } from '../lib/i18n';
+import { syncSalahReminders } from '../lib/salah-reminders';
 import { DEFAULT_TRANSLATION_ID } from '../lib/translations';
 import { getUserProfile, updateUserPreferences } from '../lib/firestore';
-import type { PrayerName } from '../services/prayer-api';
+import type { AlarmTarget } from '../services/prayer-api';
 import { useAuth } from './AuthContext';
 
 const THEME_KEY = '@deenquest/theme';
@@ -32,7 +33,7 @@ interface ThemeContextValue {
   /** Look up a UI string in the current language. */
   t: (key: StringKey, vars?: TVars) => string;
   /** A prayer's name in the current language. */
-  pn: (name: PrayerName) => string;
+  pn: (name: AlarmTarget) => string;
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
@@ -126,7 +127,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
    */
   const setLang = useCallback((next: Lang) => {
     setLangState(next);
-    saveLanguage(next).catch(() => {});
+    // The alarm screen and notifications are drawn natively from labels handed
+    // down with the schedule, so re-send them once the new language is stored.
+    saveLanguage(next).then(() => syncSalahReminders()).catch(() => {});
     if (next === 'bn' && translationId === DEFAULT_TRANSLATION_ID) {
       setTranslationId('bn.bengali');
     }
@@ -136,7 +139,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     (key: StringKey, vars?: TVars) => translate(lang, key, vars),
     [lang],
   );
-  const pn = useCallback((name: PrayerName) => prayerName(lang, name), [lang]);
+  const pn = useCallback((name: AlarmTarget) => prayerName(lang, name), [lang]);
 
   return (
     <ThemeContext.Provider value={{

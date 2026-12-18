@@ -3,8 +3,9 @@ const path = require('path');
 const { withAndroidManifest, withDangerousMod, withMainApplication } = require('expo/config-plugins');
 
 /**
- * Wires up the alarm handoff module (see SalahAlarmModule.kt): DeenQuest no
- * longer rings alarms itself, it just pre-fills the phone's clock app.
+ * Wires up DeenQuest's native salah alarms (see SalahAlarmModule.kt): the
+ * prayer-time notifications and the alarms a user sets, which ring until
+ * dismissed.
  *
  * The native sources live in plugins/native/alarm (tracked in git) and are
  * copied into the generated android/ tree on every prebuild. Keeping them out
@@ -30,6 +31,16 @@ function withSalahAlarmSources(config) {
       for (const file of fs.readdirSync(src)) {
         fs.copyFileSync(path.join(src, file), path.join(dest, file));
       }
+
+      // The ringer's last recorded sound before a generated beep: shipped
+      // inside the APK, so it plays even when the user's alarm tone is "None",
+      // unreadable, or on storage still locked after a reboot.
+      const raw = path.join(cfg.modRequest.platformProjectRoot, 'app', 'src', 'main', 'res', 'raw');
+      fs.mkdirSync(raw, { recursive: true });
+      fs.copyFileSync(
+        path.join(cfg.modRequest.projectRoot, 'assets', 'salah_alarm.wav'),
+        path.join(raw, 'salah_alarm.wav'),
+      );
       return cfg;
     },
   ]);
@@ -103,6 +114,15 @@ function withSalahAlarmManifest(config) {
       (s) => s.$?.['android:name'] !== '.alarm.SalahAlarmService'
     );
 
+    // expo-location ships a background-location foreground service that
+    // DeenQuest never starts (location is only read while the app is open).
+    // Left in, Play's foreground-service declaration asks to justify a
+    // "location" service with a video — so remove it from the merged manifest.
+    const LOCATION_SERVICE = 'expo.modules.location.services.LocationTaskService';
+    app.service = app.service.filter((s) => s.$?.['android:name'] !== LOCATION_SERVICE);
+    app.service.push({ $: { 'android:name': LOCATION_SERVICE, 'tools:node': 'remove' } });
+    manifest.$ = { ...(manifest.$ ?? {}), 'xmlns:tools': 'http://schemas.android.com/tools' };
+
     let ringService = app.service.find(
       (s) => s.$?.['android:name'] === '.alarm.SalahRingService'
     );
@@ -110,9 +130,12 @@ function withSalahAlarmManifest(config) {
       ringService = {};
       app.service.push(ringService);
     }
+    // Direct-boot aware, like the receiver and the alarm screen: an alarm due
+    // before the first unlock after a reboot must still ring.
     ringService.$ = {
       'android:name': '.alarm.SalahRingService',
       'android:exported': 'false',
+      'android:directBootAware': 'true',
       'android:foregroundServiceType': 'mediaPlayback',
     };
 
@@ -132,6 +155,7 @@ function withSalahAlarmManifest(config) {
       'android:exported': 'false',
       'android:launchMode': 'singleInstance',
       'android:excludeFromRecents': 'true',
+      'android:directBootAware': 'true',
       'android:showWhenLocked': 'true',
       'android:turnScreenOn': 'true',
       'android:screenOrientation': 'portrait',
@@ -156,10 +180,14 @@ function withSalahAlarmManifest(config) {
       'android:name': '.alarm.SalahReminderReceiver',
       'android:exported': 'false',
       'android:enabled': 'true',
+      'android:directBootAware': 'true',
     };
     receiver['intent-filter'] = [
       {
         action: [
+          // Before the first unlock after a reboot — the only boot signal that
+          // arrives in time for a Fajr alarm on a phone that restarted overnight.
+          { $: { 'android:name': 'android.intent.action.LOCKED_BOOT_COMPLETED' } },
           { $: { 'android:name': 'android.intent.action.BOOT_COMPLETED' } },
           { $: { 'android:name': 'android.intent.action.QUICKBOOT_POWERON' } },
           { $: { 'android:name': 'android.intent.action.MY_PACKAGE_REPLACED' } },
@@ -199,6 +227,23 @@ function withSalahAlarmPackage(config) {
       contents = contents.replace(
         '// add(MyReactNativePackage())',
         `add(SalahAlarmPackage())`
+      );
+    }
+
+    // The alarm can start this process before the first unlock after a
+    // reboot, when React Native cannot run. Hold its start-up until unlock
+    // (see SalahDirectBoot.kt).
+    const directBootImport = 'import com.deenquest.mobile.alarm.SalahDirectBoot';
+    if (!contents.includes(directBootImport)) {
+      contents = contents.replace(importStatement, `${importStatement}\n${directBootImport}`);
+    }
+    const eagerInit = /\n(\s*)loadReactNative\(this\)\n\s*ApplicationLifecycleDispatcher\.onApplicationCreate\(this\)/;
+    if (!contents.includes('SalahDirectBoot.runWhenUnlocked')) {
+      contents = contents.replace(eagerInit, (_, indent) =>
+        `\n${indent}SalahDirectBoot.runWhenUnlocked(this) {\n` +
+        `${indent}  loadReactNative(this)\n` +
+        `${indent}  ApplicationLifecycleDispatcher.onApplicationCreate(this)\n` +
+        `${indent}}`
       );
     }
 

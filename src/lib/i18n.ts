@@ -16,7 +16,7 @@
 // 12:30 on the same screen reads worse than staying consistent.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { PrayerName } from '../services/prayer-api';
+import type { AlarmTarget } from '../services/prayer-api';
 
 export type Lang = 'en' | 'bn';
 
@@ -162,6 +162,13 @@ const EN = {
   'salah.source': 'Times from Aladhan · {method}',
   'salah.alarmSetA11y': 'Alarm set for {name} at {time}',
   'salah.alarmSetForA11y': 'Set an alarm for {name}',
+  'salah.alarmsA11y': '{name} alarms at {times}. Tap to change.',
+  'salah.tahajjudSub': 'Last third of the night · optional',
+  'salah.healthTitle': 'Your alarms may not ring',
+  'salah.healthFix': 'Fix',
+  'salah.reliability': 'Alarm reliability check',
+  'salah.locAuto': 'Follows you as you travel — prayer times update when you reach a new city.',
+  'salah.locFixed': 'Fixed to the city you chose. Tap “Use my current location” to follow you as you travel.',
   // Discouraged (makruh) periods
   'makruh.sunrise': 'sunrise',
   'makruh.zenith': 'midday sun',
@@ -200,25 +207,89 @@ const EN = {
   'st.follows': 'Notifies at each prayer time, following them as they change.',
 
   // ── Alarm sheet ───────────────────────────────────────────────────
-  'pa.title': 'Alarm for {name}',
+  'pa.title': '{name} alarms',
   'pa.window': 'Window today {from} – {to}',
-  'pa.afterStart': '{n} min after {name} starts',
-  'pa.beforeEnd': '{n} min before {end}',
+  'pa.tahajjudWindow': 'Last third of the night {from} – {to}',
+  'pa.tahajjudIntro': 'Optional night prayer, best in the last third of the night. Wake up, pray, and still make Fajr on time.',
+  'pa.atStart': 'When {name} starts',
+  'pa.afterStart': '{d} after {name} starts',
+  'pa.beforeEnd': '{d} before {end}',
   'pa.endAsr': 'forbidden time',
   'pa.endIsha': 'Isha preferred time',
   'pa.endOther': '{name} ends',
-  'pa.lastChance': '{n} min before Isha ends',
-  'pa.today': '{time} today',
-  'pa.midWindow': 'mid-window · {name} is short today',
-  'pa.set': 'Set alarm',
-  'pa.move': 'Move alarm',
-  'pa.dynamic': 'Repeats daily · follows {name} as its time shifts',
-  'pa.turnOff': 'Turn off {name} alarm',
+  'pa.lastChance': '{d} before Isha ends',
+  'pa.lastThird': 'When the last third begins',
+  'pa.beforeFajr': '{d} before Fajr',
+  'pa.afterLastThird': '{d} after the last third begins',
+  'pa.yours': 'Your alarms',
+  'pa.none': 'No alarms yet. Each one you add rings every day.',
+  'pa.add': 'Add alarm',
+  'pa.addAnother': 'Add another alarm',
+  'pa.newTitle': 'New {name} alarm',
+  'pa.editTitle': 'Edit {name} alarm',
+  'pa.update': 'Update alarm',
+  'pa.remove': 'Remove',
+  'pa.removeA11y': 'Remove the {time} alarm',
+  'pa.editA11y': '{time}, {label}. Tap to edit.',
+  'pa.removed': 'Alarm removed',
+  'pa.undo': 'Undo',
+  'pa.exists': 'You already have an alarm at this time.',
+  'pa.dialHint': 'Drag the dial · 5-minute steps',
+  'pa.earlier': '5 minutes earlier',
+  'pa.later': '5 minutes later',
+  'pa.dialA11y': 'Alarm time for {name}',
+  'pa.midWindow': 'Mid-window today · {name} is short',
+  'pa.dynamic': 'Follows {name} as its time shifts through the year',
   'pa.blockedTitle': 'Android is blocking alarms',
   'pa.blockedBody': 'Without “Alarms & reminders”, this will not ring.',
   'pa.allow': 'Allow alarms & reminders',
   'pa.tooShort': 'This window is too short to place an alarm in.',
-  'pa.a11y': 'Alarm placement for {name}',
+  'pa.test': 'Test alarm (rings in 10 s)',
+  'pa.testArmed': 'Lock your phone — it rings in 10 seconds',
+
+  // Alarm screen + notifications (handed to native)
+  'alarm.title': '{name} — time to pray',
+  'alarm.dismiss': 'Dismiss',
+  'alarm.hint': 'Alarm stops when you dismiss',
+  'alarm.body.Tahajjud': 'The last third of the night. Your Lord descends and asks: who is calling upon Me?',
+  'alarm.body.Fajr': 'Dawn prayer — the best of deeds. حي على الصلاة',
+  'alarm.body.Dhuhr': 'Midday prayer. Take a moment to stand before Allah.',
+  'alarm.body.Asr': 'Afternoon prayer. Guard your prayers, especially the middle one.',
+  'alarm.body.Maghrib': 'Sunset prayer. A blessed time for duʿa.',
+  'alarm.body.Isha': 'Night prayer. End your day with your Lord.',
+
+  // Alarm reliability check
+  'rel.title': 'Make sure your alarms ring',
+  'rel.sub': 'Phones save battery by stopping apps in the background. A minute here keeps your alarms from being silenced.',
+  'rel.subBrand': '{brand} phones are strict with background apps. A minute here keeps your alarms from being silenced.',
+  'rel.required': 'Required',
+  'rel.recommended': 'Recommended',
+  'rel.exactTitle': 'Alarms & reminders',
+  'rel.exactBody': 'Without this, alarms do not ring at all.',
+  'rel.notifTitle': 'Notifications',
+  'rel.notifBody': 'Shows the ringing alarm and its Dismiss button.',
+  'rel.fsiTitle': 'Full-screen alarm',
+  'rel.fsiBody': 'Shows the alarm over your lock screen, like a clock app.',
+  'rel.batteryTitle': 'Unrestricted battery',
+  'rel.batteryBody': 'Stops Android putting DeenQuest to sleep. In App info, tap Battery → Unrestricted.',
+  'rel.autostartTitle': 'Allow autostart',
+  'rel.autostart.xiaomi': 'Turn on Autostart for DeenQuest. Then in App info → Battery saver, choose No restrictions.',
+  'rel.autostart.oppo': 'Allow DeenQuest to auto-launch, and in App info → Battery allow background activity.',
+  'rel.autostart.vivo': 'Allow DeenQuest under Autostart, and set its background power use to unrestricted.',
+  'rel.autostart.huawei': 'In App launch, set DeenQuest to Manage manually and turn all three switches on.',
+  'rel.autostart.other': 'Allow DeenQuest to start and run in the background in your phone’s app settings.',
+  'rel.autostartDone': 'I’ve done this',
+  'rel.allow': 'Allow',
+  'rel.open': 'Open',
+  'rel.ok': 'On',
+  'rel.tipRecents': 'Don’t force-stop DeenQuest or clear its data — Android cancels every alarm until you open the app again.',
+  'rel.tipLock': 'Lock DeenQuest in Recents (open Recents, long-press its card, tap Lock) so “Clear all” skips it.',
+  'rel.allSet': 'All set — your alarms are ready to ring.',
+  'rel.issues': '{n} to fix',
+  'rel.test': 'Test an alarm',
+  'rel.testArmed': 'Lock your phone — it rings in 10 seconds',
+  'rel.close': 'Done',
+  'rel.later': 'Later',
 
   // ── Profile ───────────────────────────────────────────────────────
   'pr.title': 'Profile',
@@ -418,6 +489,13 @@ const BN: Record<StringKey, string> = {
   'salah.source': 'সময়সূচি Aladhan থেকে · {method}',
   'salah.alarmSetA11y': '{name}-এর অ্যালার্ম {time}-এ সেট করা আছে',
   'salah.alarmSetForA11y': '{name}-এর জন্য অ্যালার্ম দিন',
+  'salah.alarmsA11y': '{name}-এর অ্যালার্ম {times}-এ। বদলাতে চাপুন।',
+  'salah.tahajjudSub': 'রাতের শেষ তৃতীয়াংশ · ঐচ্ছিক',
+  'salah.healthTitle': 'আপনার অ্যালার্ম হয়তো বাজবে না',
+  'salah.healthFix': 'ঠিক করুন',
+  'salah.reliability': 'অ্যালার্ম ঠিকমতো বাজবে কি না দেখুন',
+  'salah.locAuto': 'আপনি যেখানে যান সঙ্গে থাকে — নতুন শহরে পৌঁছালে নামাজের সময় নিজে থেকেই বদলে যাবে।',
+  'salah.locFixed': 'আপনার বেছে নেওয়া শহরে স্থির। ভ্রমণের সময় সঙ্গে রাখতে “আমার বর্তমান অবস্থান ব্যবহার করুন” চাপুন।',
   'makruh.sunrise': 'সূর্যোদয়',
   'makruh.zenith': 'মধ্যাহ্নের সূর্য',
   'makruh.sunset': 'সূর্যাস্ত',
@@ -453,23 +531,85 @@ const BN: Record<StringKey, string> = {
 
   'pa.title': '{name}-এর অ্যালার্ম',
   'pa.window': 'আজকের সময়সীমা {from} – {to}',
-  'pa.afterStart': '{name} শুরুর {n} মিনিট পরে',
-  'pa.beforeEnd': '{end}-এর {n} মিনিট আগে',
+  'pa.tahajjudWindow': 'রাতের শেষ তৃতীয়াংশ {from} – {to}',
+  'pa.tahajjudIntro': 'ঐচ্ছিক রাতের নামাজ, রাতের শেষ তৃতীয়াংশে সবচেয়ে উত্তম। উঠে নামাজ পড়ুন, তারপর সময়মতো ফজরও ধরুন।',
+  'pa.atStart': '{name} শুরু হলে',
+  'pa.afterStart': '{name} শুরুর {d} পরে',
+  'pa.beforeEnd': '{end}-এর {d} আগে',
   'pa.endAsr': 'নিষিদ্ধ সময়',
   'pa.endIsha': 'এশার উত্তম সময়',
   'pa.endOther': '{name} শেষ হওয়া',
-  'pa.lastChance': 'এশার সময় শেষ হওয়ার {n} মিনিট আগে',
-  'pa.today': 'আজ {time}',
-  'pa.midWindow': 'মাঝামাঝি · আজ {name}-এর সময় ছোট',
-  'pa.set': 'অ্যালার্ম দিন',
-  'pa.move': 'অ্যালার্ম সরান',
-  'pa.dynamic': 'প্রতিদিন বাজবে · {name}-এর সময় বদলালে সঙ্গে বদলাবে',
-  'pa.turnOff': '{name}-এর অ্যালার্ম বন্ধ করুন',
+  'pa.lastChance': 'এশার সময় শেষ হওয়ার {d} আগে',
+  'pa.lastThird': 'শেষ তৃতীয়াংশ শুরু হলে',
+  'pa.beforeFajr': 'ফজরের {d} আগে',
+  'pa.afterLastThird': 'শেষ তৃতীয়াংশ শুরুর {d} পরে',
+  'pa.yours': 'আপনার অ্যালার্ম',
+  'pa.none': 'এখনো কোনো অ্যালার্ম নেই। যেটাই যোগ করবেন, প্রতিদিন বাজবে।',
+  'pa.add': 'অ্যালার্ম যোগ করুন',
+  'pa.addAnother': 'আরেকটি অ্যালার্ম যোগ করুন',
+  'pa.newTitle': '{name}-এর নতুন অ্যালার্ম',
+  'pa.editTitle': '{name}-এর অ্যালার্ম বদলান',
+  'pa.update': 'অ্যালার্ম আপডেট করুন',
+  'pa.remove': 'মুছে ফেলুন',
+  'pa.removeA11y': '{time}-এর অ্যালার্ম মুছে ফেলুন',
+  'pa.editA11y': '{time}, {label}। বদলাতে চাপুন।',
+  'pa.removed': 'অ্যালার্ম মুছে ফেলা হয়েছে',
+  'pa.undo': 'ফিরিয়ে আনুন',
+  'pa.exists': 'এই সময়ে আপনার একটি অ্যালার্ম আগে থেকেই আছে।',
+  'pa.dialHint': 'ডায়াল ঘোরান · ৫ মিনিট করে',
+  'pa.earlier': '৫ মিনিট আগে',
+  'pa.later': '৫ মিনিট পরে',
+  'pa.dialA11y': '{name}-এর অ্যালার্মের সময়',
+  'pa.midWindow': 'আজ মাঝামাঝি · {name}-এর সময় ছোট',
+  'pa.dynamic': 'সারা বছর {name}-এর সময় বদলালে সঙ্গে বদলাবে',
   'pa.blockedTitle': 'অ্যান্ড্রয়েড অ্যালার্ম আটকে রেখেছে',
   'pa.blockedBody': '“Alarms & reminders” অনুমতি ছাড়া এটি বাজবে না।',
   'pa.allow': 'অ্যালার্মের অনুমতি দিন',
   'pa.tooShort': 'এই সময়সীমা এত ছোট যে অ্যালার্ম বসানো যাচ্ছে না।',
-  'pa.a11y': '{name}-এর অ্যালার্মের অবস্থান',
+  'pa.test': 'অ্যালার্ম পরীক্ষা (১০ সেকেন্ডে বাজবে)',
+  'pa.testArmed': 'ফোন লক করুন — ১০ সেকেন্ডে বাজবে',
+
+  'alarm.title': '{name} — নামাজের সময়',
+  'alarm.dismiss': 'বন্ধ করুন',
+  'alarm.hint': 'বন্ধ না করা পর্যন্ত অ্যালার্ম বাজবে',
+  'alarm.body.Tahajjud': 'রাতের শেষ তৃতীয়াংশ। আপনার রব ডেকে বলেন: কে আছে আমাকে ডাকবে?',
+  'alarm.body.Fajr': 'ভোরের নামাজ — সর্বোত্তম আমল। حي على الصلاة',
+  'alarm.body.Dhuhr': 'দুপুরের নামাজ। একটু থেমে আল্লাহর সামনে দাঁড়ান।',
+  'alarm.body.Asr': 'বিকেলের নামাজ। নামাজের হেফাজত করুন, বিশেষ করে মধ্যবর্তী নামাজের।',
+  'alarm.body.Maghrib': 'সূর্যাস্তের নামাজ। দোয়ার বরকতময় সময়।',
+  'alarm.body.Isha': 'রাতের নামাজ। দিন শেষ করুন আপনার রবের সাথে।',
+
+  'rel.title': 'অ্যালার্ম যেন ঠিকমতো বাজে',
+  'rel.sub': 'ব্যাটারি বাঁচাতে ফোন ব্যাকগ্রাউন্ডের অ্যাপ বন্ধ করে দেয়। এক মিনিট সময় দিন, যাতে আপনার অ্যালার্ম চুপ না হয়ে যায়।',
+  'rel.subBrand': '{brand} ফোন ব্যাকগ্রাউন্ড অ্যাপের ব্যাপারে কড়া। এক মিনিট সময় দিন, যাতে আপনার অ্যালার্ম চুপ না হয়ে যায়।',
+  'rel.required': 'আবশ্যক',
+  'rel.recommended': 'প্রস্তাবিত',
+  'rel.exactTitle': 'অ্যালার্ম ও রিমাইন্ডার',
+  'rel.exactBody': 'এটি ছাড়া অ্যালার্ম একদমই বাজবে না।',
+  'rel.notifTitle': 'নোটিফিকেশন',
+  'rel.notifBody': 'বাজতে থাকা অ্যালার্ম ও তার বন্ধ করার বোতাম দেখায়।',
+  'rel.fsiTitle': 'ফুল-স্ক্রিন অ্যালার্ম',
+  'rel.fsiBody': 'ঘড়ির অ্যাপের মতো লক স্ক্রিনের উপর অ্যালার্ম দেখায়।',
+  'rel.batteryTitle': 'ব্যাটারি: Unrestricted',
+  'rel.batteryBody': 'অ্যান্ড্রয়েড যেন DeenQuest-কে ঘুম পাড়িয়ে না দেয়। App info-তে Battery → Unrestricted বেছে নিন।',
+  'rel.autostartTitle': 'অটোস্টার্ট চালু করুন',
+  'rel.autostart.xiaomi': 'DeenQuest-এর Autostart চালু করুন। তারপর App info → Battery saver-এ No restrictions বেছে নিন।',
+  'rel.autostart.oppo': 'DeenQuest-কে auto-launch করতে দিন, আর App info → Battery-তে ব্যাকগ্রাউন্ড অ্যাক্টিভিটি চালু করুন।',
+  'rel.autostart.vivo': 'Autostart-এ DeenQuest চালু করুন, আর ব্যাকগ্রাউন্ড পাওয়ার ব্যবহার সীমাহীন করুন।',
+  'rel.autostart.huawei': 'App launch-এ DeenQuest-কে Manage manually করে তিনটি সুইচই চালু করুন।',
+  'rel.autostart.other': 'ফোনের অ্যাপ সেটিংসে DeenQuest-কে ব্যাকগ্রাউন্ডে চালু ও সচল থাকার অনুমতি দিন।',
+  'rel.autostartDone': 'করে ফেলেছি',
+  'rel.allow': 'অনুমতি দিন',
+  'rel.open': 'খুলুন',
+  'rel.ok': 'চালু',
+  'rel.tipRecents': 'DeenQuest ফোর্স-স্টপ করবেন না বা ডেটা মুছবেন না — অ্যাপ আবার না খোলা পর্যন্ত অ্যান্ড্রয়েড সব অ্যালার্ম বাতিল করে দেয়।',
+  'rel.tipLock': 'Recents-এ DeenQuest লক করে রাখুন (Recents খুলে কার্ডে লম্বা চাপ দিন, Lock চাপুন), যাতে “Clear all” এটিকে বাদ দেয়।',
+  'rel.allSet': 'সব ঠিক আছে — আপনার অ্যালার্ম বাজার জন্য প্রস্তুত।',
+  'rel.issues': '{n}টি ঠিক করা বাকি',
+  'rel.test': 'অ্যালার্ম পরীক্ষা করুন',
+  'rel.testArmed': 'ফোন লক করুন — ১০ সেকেন্ডে বাজবে',
+  'rel.close': 'ঠিক আছে',
+  'rel.later': 'পরে',
 
   'pr.title': 'প্রোফাইল',
   'pr.subtitle': 'চালিয়ে যান, এগিয়ে যান',
@@ -553,7 +693,8 @@ export function translate(lang: Lang, key: StringKey, vars?: TVars): string {
 }
 
 /** Prayer names are data, not chrome — they need their own map. */
-const PRAYER_NAMES_BN: Record<PrayerName, string> = {
+const PRAYER_NAMES_BN: Record<AlarmTarget, string> = {
+  Tahajjud: 'তাহাজ্জুদ',
   Fajr: 'ফজর',
   Dhuhr: 'যোহর',
   Asr: 'আসর',
@@ -561,7 +702,20 @@ const PRAYER_NAMES_BN: Record<PrayerName, string> = {
   Isha: 'এশা',
 };
 
-export function prayerName(lang: Lang, name: PrayerName): string {
+/**
+ * "45 min", "1 h 15 min" / "45 মিনিট", "1 ঘণ্টা 15 মিনিট". Long offsets read
+ * far better broken into hours: "135 min after Dhuhr starts" makes the reader
+ * do arithmetic the screen should have done.
+ */
+export function formatDuration(lang: Lang, minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  const [H, M] = lang === 'bn' ? ['ঘণ্টা', 'মিনিট'] : ['h', 'min'];
+  if (h === 0) return `${m} ${M}`;
+  return m === 0 ? `${h} ${H}` : `${h} ${H} ${m} ${M}`;
+}
+
+export function prayerName(lang: Lang, name: AlarmTarget): string {
   return lang === 'bn' ? PRAYER_NAMES_BN[name] : name;
 }
 

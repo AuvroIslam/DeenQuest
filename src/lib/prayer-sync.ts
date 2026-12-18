@@ -5,11 +5,15 @@
 import { RawTimings } from '../services/prayer-api';
 import { updatePrayerWidgets } from '../widgets/updateWidgets';
 import { schedulePrayerNotifications } from './notifications';
+import { followDeviceLocation } from './location';
 import { getTodayTimings } from './prayer-service';
 import { getPrayerSettings } from './prayer-storage';
 
 export async function syncPrayerData(forceRefresh = false): Promise<RawTimings | null> {
-  const raw = await getTodayTimings(forceRefresh);
+  // Travelled since last time? Then today's times — and the cached calendar
+  // the alarms come from — must be refetched for the new place.
+  const moved = await followDeviceLocation().catch(() => null);
+  const raw = await getTodayTimings(forceRefresh || !!moved);
   if (raw) {
     const settings = await getPrayerSettings();
     await schedulePrayerNotifications(raw, settings).catch(() => {});

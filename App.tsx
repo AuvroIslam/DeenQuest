@@ -8,6 +8,7 @@ import { ActivityIndicator, AppState, ImageBackground, StyleSheet, View } from '
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
+import { followDeviceLocation } from './src/lib/location';
 import { syncPrayerData } from './src/lib/prayer-sync';
 import { refreshReminders } from './src/lib/salah-reminders';
 import AppNavigator from './src/navigation/AppNavigator';
@@ -71,7 +72,13 @@ function RootNavigator() {
   // way back to the Salah screen. Idempotent: native cancels before it arms.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') refreshReminders().catch(() => {});
+      if (state !== 'active') return;
+      refreshReminders().catch(() => {});
+      // Coming back after a trip: if the phone is now in another city, move
+      // the prayer times, alarms and widgets there (no-op for a typed city).
+      followDeviceLocation()
+        .then((moved) => (moved ? syncPrayerData(true) : null))
+        .catch(() => {});
     });
     return () => sub.remove();
   }, []);

@@ -50,6 +50,7 @@ export const PRIVACY_POLICY: PolicySection[] = [
     heading: 'Your location',
     body: [
       'Prayer times depend on where you are. If you allow it, DeenQuest reads your device location — or you can search for a city instead and never grant the permission.',
+      'If you chose “Use my location”, DeenQuest checks it again while the app is open, so your prayer times and alarms follow you when you travel to another city. It never reads your location in the background.',
       'Your coordinates stay on your phone. They are sent to the Aladhan prayer-time service to calculate your times, and they are never attached to your account or stored on our side.',
     ],
   },

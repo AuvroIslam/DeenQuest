@@ -187,8 +187,9 @@ function timeToDate(base: Date, hhmm: string): Date | null {
 
 /**
  * Turn the serializable timings into the 5 prayer windows (with real Dates).
- * Each window ends when the next prayer begins; Fajr ends at Sunrise and Isha
- * ends at Fajr (next day). Islamic midnight is stored for informational display.
+ * Each window ends when the next prayer begins, except: Fajr ends at Sunrise,
+ * Asr ends 15 min before Maghrib (the sunset makruh), and Isha ends at Fajr
+ * (next day). Islamic midnight is stored for informational display.
  */
 export function buildPrayerWindows(raw: RawTimings): PrayerWindow[] {
   const base = new Date(`${raw.dateISO}T00:00:00`);
@@ -214,10 +215,76 @@ export function buildPrayerWindows(raw: RawTimings): PrayerWindow[] {
   const windows: PrayerWindow[] = [];
   if (fajr && sunrise) windows.push({ name: 'Fajr', time: t.Fajr, start: fajr, end: sunrise });
   if (dhuhr && asr) windows.push({ name: 'Dhuhr', time: t.Dhuhr, start: dhuhr, end: asr });
-  if (asr && maghrib) windows.push({ name: 'Asr', time: t.Asr, start: asr, end: maghrib });
+  // Asr ends where the sunset makruh begins, the same way Fajr ends at
+  // sunrise: the discouraged stretch sits *after* the window on both rows,
+  // never inside it, so the window only ever shows time you can start praying.
+  if (asr && maghrib) {
+    const asrEnd = new Date(Math.max(asr.getTime(), maghrib.getTime() - MAKRUH_SUNSET_MIN * 60000));
+    windows.push({ name: 'Asr', time: t.Asr, start: asr, end: asrEnd });
+  }
   if (maghrib && isha) windows.push({ name: 'Maghrib', time: t.Maghrib, start: maghrib, end: isha });
   if (isha) windows.push({ name: 'Isha', time: t.Isha, start: isha, end: ishaEnd, midnight: midnight ?? undefined });
   return windows;
+}
+
+// ── Alarm targets: the five prayers plus Tahajjud ────────────────────
+
+/**
+ * Everything a user can set an alarm for. Tahajjud is not one of the five and
+ * never gets a prayer-time notification — it only exists as an alarm someone
+ * chose, so nobody is pinged at 3 AM unasked.
+ */
+export type AlarmTarget = PrayerName | 'Tahajjud';
+
+/** Display order: Tahajjud sits before Fajr, where it falls in the night. */
+export const ALARM_TARGETS: AlarmTarget[] = ['Tahajjud', ...PRAYER_ORDER];
+
+/** A window an alarm can be placed in. Every PrayerWindow is one. */
+export interface AlarmWindow {
+  name: AlarmTarget;
+  start: Date;
+  end: Date;
+  midnight?: Date;
+  /**
+   * The earliest an end-anchored alarm may land, when that is earlier than
+   * `start`. Only Tahajjud sets it: "an hour before Fajr" is a sensible
+   * wake-up even when the night's last third is shorter than an hour.
+   */
+  floor?: Date;
+}
+
+/**
+ * Tahajjud for a date: the last third of the night that ENDS at that date's
+ * Fajr — so the window for "today" is the one before today's Fajr, which keeps
+ * it on the same day as the Fajr row it sits above.
+ *
+ * The night runs Maghrib → Fajr. The previous evening's Maghrib is taken as
+ * this day's minus 24 h; it moves about a minute a day, so the window's start
+ * can be a minute off, while its end — the Fajr the alarm counts back from —
+ * is exact.
+ */
+export function tahajjudWindow(raw: RawTimings): AlarmWindow | null {
+  const base = new Date(`${raw.dateISO}T00:00:00`);
+  if (Number.isNaN(base.getTime())) return null;
+  const fajr = timeToDate(base, raw.timings.Fajr);
+  const maghrib = timeToDate(base, raw.timings.Maghrib);
+  const isha = timeToDate(base, raw.timings.Isha);
+  if (!fajr || !maghrib) return null;
+
+  const DAY = 24 * 3600_000;
+  const nightStart = maghrib.getTime() - DAY;
+  const nightMs = fajr.getTime() - nightStart;
+  if (nightMs <= 0) return null;
+
+  // Whole minutes, so the window reads as clock times everywhere it shows.
+  const startMs = Math.floor((fajr.getTime() - nightMs / 3) / 60_000) * 60_000;
+  const floorMs = isha ? isha.getTime() - DAY : nightStart;
+  return {
+    name: 'Tahajjud',
+    start: new Date(startMs),
+    end: fajr,
+    floor: new Date(Math.min(floorMs, startMs)),
+  };
 }
 
 /**
@@ -301,8 +368,8 @@ export function makruhForPrayer(
     const asr = find('Asr');
     if (!asr) return null;
     return {
-      start: new Date(asr.end.getTime() - MAKRUH_SUNSET_MIN * 60000),
-      end: asr.end, // Asr's window ends at Maghrib
+      start: asr.end, // Asr's window ends where the sunset period begins
+      end: new Date(asr.end.getTime() + MAKRUH_SUNSET_MIN * 60000),
       key: 'sunset',
       reason: 'sunset',
       nowLabel: 'Prayer is discouraged until the sun has set',

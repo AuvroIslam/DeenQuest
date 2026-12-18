@@ -9,17 +9,21 @@
 
 import { NativeModules, Platform } from 'react-native';
 import {
+  ALARM_TARGETS,
+  AlarmTarget,
+  AlarmWindow,
   buildPrayerWindows,
   fetchMonthTimings,
   localISODate,
-  MAKRUH_SUNSET_MIN,
   PRAYER_ORDER,
-  PrayerName,
   prayerStartTimes,
-  PrayerWindow,
   RawTimings,
+  tahajjudWindow,
 } from '../services/prayer-api';
+import { Lang, loadLanguage, prayerName, translate } from './i18n';
 import {
+  alarmCount,
+  AlarmMap,
   calendarKey,
   getPrayerCalendar,
   getPrayerLocation,
@@ -32,17 +36,22 @@ import {
 
 const { SalahAlarmModule } = NativeModules as {
   SalahAlarmModule?: {
-    setSalahSchedule(scheduleJson: string, bodiesJson: string): Promise<ArmResult>;
+    setSalahSchedule(scheduleJson: string, bodiesJson: string, labelsJson: string): Promise<ArmResult>;
     setRemindersEnabled(enabled: boolean): Promise<ArmResult>;
     refreshReminders(): Promise<ArmResult>;
     getReminderStatus(): Promise<ReminderStatus>;
     openExactAlarmSettings(): Promise<boolean>;
+    testAlarm(name: string, seconds: number): Promise<boolean>;
+    getAlarmHealth(): Promise<AlarmHealth>;
+    openFullScreenIntentSettings(): Promise<boolean>;
+    openBatterySettings(): Promise<boolean>;
+    openAutostartSettings(): Promise<boolean>;
   };
 };
 
 export interface ArmResult {
   armed: boolean;
-  name: PrayerName | null;
+  name: AlarmTarget | null;
   timeMs: number;
   exact: boolean;
   reason: string;
@@ -52,25 +61,74 @@ export interface ReminderStatus {
   enabled: boolean;
   canScheduleExact: boolean;
   armed: boolean;
-  armedName: PrayerName | null;
+  armedName: AlarmTarget | null;
   armedTime: number;
   armedExact: boolean;
   scheduleSize: number;
   horizon: number;
 }
 
+/**
+ * Everything that decides whether an alarm will actually ring on this phone,
+ * read straight from Android. See AlarmReliabilitySheet for how it is shown.
+ */
+export interface AlarmHealth {
+  sdk: number;
+  /** Build.MANUFACTURER, lower-cased: picks the brand-specific advice. */
+  manufacturer: string;
+  /** "Alarms & reminders". Without it an alarm does not ring at all. */
+  canScheduleExact: boolean;
+  /** Android 14+: whether the alarm may take over the lock screen. */
+  canFullScreen: boolean;
+  /** Exempt from battery optimisation ("Unrestricted" battery use). */
+  ignoringBatteryOptimizations: boolean;
+  /** Whether this brand has a known autostart / background-start screen. */
+  hasAutostartScreen: boolean;
+}
+
 /** Refetch the calendar once it reaches within this many days of running out. */
 const TOPUP_THRESHOLD_DAYS = 10;
-/** Upper bound on instants handed to native — roughly three months of prayers. */
-const MAX_INSTANTS = 450;
+/**
+ * Upper bound on instants handed to native: two months of five notifications
+ * plus ~90 alarms a day. Alarms are unlimited, so this is a backstop rather
+ * than a design limit; at realistic counts the calendar, not this cap,
+ * decides how long alarms keep ringing without the app being opened.
+ */
+const MAX_INSTANTS = 6000;
 
-export const ADHAN_BODY: Record<PrayerName, string> = {
-  Fajr: 'Dawn prayer — the best of deeds. حي على الصلاة',
-  Dhuhr: 'Midday prayer. Take a moment to stand before Allah.',
-  Asr: 'Afternoon prayer. Guard your prayers, especially the middle one.',
-  Maghrib: 'Sunset prayer. A blessed time for duʿa.',
-  Isha: 'Night prayer. End your day with your Lord.',
-};
+const BODY_KEY = {
+  Tahajjud: 'alarm.body.Tahajjud',
+  Fajr: 'alarm.body.Fajr',
+  Dhuhr: 'alarm.body.Dhuhr',
+  Asr: 'alarm.body.Asr',
+  Maghrib: 'alarm.body.Maghrib',
+  Isha: 'alarm.body.Isha',
+} as const satisfies Record<AlarmTarget, string>;
+
+/** The line under each alarm and notification, in the user's language. */
+export function alarmBodies(lang: Lang): Record<AlarmTarget, string> {
+  const out = {} as Record<AlarmTarget, string>;
+  for (const name of ALARM_TARGETS) out[name] = translate(lang, BODY_KEY[name]);
+  return out;
+}
+
+/** English bodies, for the iOS notification fallback. */
+export const ADHAN_BODY = alarmBodies('en');
+
+/**
+ * The words native draws on the alarm screen and notifications. Native has no
+ * i18n of its own, so without this a Bangla user is woken in English.
+ */
+export function alarmLabels(lang: Lang) {
+  const names = {} as Record<AlarmTarget, string>;
+  for (const name of ALARM_TARGETS) names[name] = prayerName(lang, name);
+  return {
+    names,
+    title: translate(lang, 'alarm.title'),
+    dismiss: translate(lang, 'alarm.dismiss'),
+    hint: translate(lang, 'alarm.hint'),
+  };
+}
 
 /** Native reminders exist on Android only; iOS keeps the expo-notifications path. */
 export function nativeRemindersAvailable(): boolean {
@@ -143,55 +201,102 @@ async function ensureCalendar(
  * The instant an end-anchored alarm counts back from — the last moment the
  * prayer is still comfortably prayable, which is not always the next prayer:
  *
- *   - **Asr** ends for our purposes when the discouraged sunset period begins,
- *     15 minutes before Maghrib. An alarm inside that stretch would be calling
- *     the user to a prayer they should no longer be starting.
+ *   - **Asr**'s window already stops where the discouraged sunset period
+ *     begins (see buildPrayerWindows), so its end needs no adjustment here.
  *   - **Isha** ends at Islamic midnight, the preferred deadline the Salah list
  *     already shows. Its true end is Fajr, reachable through the `last` anchor.
+ *   - **Tahajjud** ends at Fajr.
  *   - Everything else ends where the next prayer begins.
  */
-export function alarmEndFor(w: PrayerWindow): Date {
-  if (w.name === 'Asr') return new Date(w.end.getTime() - MAKRUH_SUNSET_MIN * 60_000);
+export function alarmEndFor(w: AlarmWindow): Date {
   if (w.name === 'Isha' && w.midnight) return w.midnight;
   return w.end;
 }
 
-export interface AlarmOption extends PrayerAlarm {
-  /** i18n key for the picker's label; the sheet fills in the numbers. */
-  labelKey: 'pa.afterStart' | 'pa.beforeEnd' | 'pa.lastChance';
+export type AlarmLabelKey =
+  | 'pa.atStart' | 'pa.afterStart' | 'pa.beforeEnd' | 'pa.lastChance'
+  | 'pa.lastThird' | 'pa.afterLastThird' | 'pa.beforeFajr';
+
+/** How to put an alarm into words: an i18n key plus what fills it. */
+export interface AlarmDescription {
+  labelKey: AlarmLabelKey;
+  minutes: number;
   /**
    * What the label calls the end of the window. Naming the actual anchor is
-   * what lets the picker drop its explanations: Asr's end is where prayer
-   * becomes forbidden, Isha's is the preferred deadline.
+   * what lets the label stand without an explanation: Asr's end is where
+   * prayer becomes forbidden, Isha's is the preferred deadline.
    */
   endKey?: 'pa.endAsr' | 'pa.endIsha' | 'pa.endOther';
 }
 
-function endKeyFor(name: PrayerName): AlarmOption['endKey'] {
-  if (name === 'Asr') return 'pa.endAsr';
-  if (name === 'Isha') return 'pa.endIsha';
-  return 'pa.endOther';
+/** "15 min after Fajr starts", "20 min before forbidden time", … */
+export function describeAlarm(name: AlarmTarget, a: PrayerAlarm): AlarmDescription {
+  const { minutes } = a;
+  if (name === 'Tahajjud') {
+    if (a.anchor === 'start') return { labelKey: minutes === 0 ? 'pa.lastThird' : 'pa.afterLastThird', minutes };
+    return { labelKey: 'pa.beforeFajr', minutes };
+  }
+  if (a.anchor === 'start') return { labelKey: minutes === 0 ? 'pa.atStart' : 'pa.afterStart', minutes };
+  if (a.anchor === 'last') return { labelKey: 'pa.lastChance', minutes };
+  const endKey = name === 'Asr' ? 'pa.endAsr' : name === 'Isha' ? 'pa.endIsha' : 'pa.endOther';
+  return { labelKey: 'pa.beforeEnd', minutes, endKey };
+}
+
+/** The dial moves in steps of this many minutes. */
+export const DIAL_STEP_MIN = 5;
+
+export interface DialTick {
+  alarm: PrayerAlarm;
+  /** Where it rings in this window, epoch ms. */
+  at: number;
 }
 
 /**
- * The stops a user can place an alarm on, in window order.
+ * Every position on the alarm dial for one window, earliest first, in
+ * 5-minute steps.
  *
- * Isha alone gets a fifth: its window runs past midnight to Fajr, so someone
- * who has not prayed by the preferred deadline still has hours left, and this
- * is the alarm that catches them before the window really closes.
+ * The first half of the window counts forward from the start ("25 min after
+ * Dhuhr starts"), the second half counts back from the end ("20 min before Asr
+ * ends"). That split is what lets a dial position become a *rule* rather than
+ * a clock time: an alarm near the end stays near the end all year, however the
+ * window's length changes with the seasons.
+ *
+ * The end is the window's real end — sunrise for Fajr, the sunset makruh for
+ * Asr, Fajr for Tahajjud and for Isha (whose back half uses the `last` anchor,
+ * so it can reach past the preferred deadline at midnight). A tick exactly on
+ * the end is left out: an alarm as the prayer closes is too late to use.
  */
-export function alarmOptionsFor(name: PrayerName): AlarmOption[] {
-  const endKey = endKeyFor(name);
-  const options: AlarmOption[] = [
-    { anchor: 'start', minutes: 15, labelKey: 'pa.afterStart' },
-    { anchor: 'start', minutes: 30, labelKey: 'pa.afterStart' },
-    { anchor: 'end', minutes: 30, labelKey: 'pa.beforeEnd', endKey },
-    { anchor: 'end', minutes: 15, labelKey: 'pa.beforeEnd', endKey },
-  ];
-  if (name === 'Isha') {
-    options.push({ anchor: 'last', minutes: 15, labelKey: 'pa.lastChance' });
+export function alarmTicksFor(w: AlarmWindow): DialTick[] {
+  const start = w.start.getTime();
+  const end = w.end.getTime();
+  const spanMin = Math.floor((end - start) / 60_000);
+  if (spanMin <= 0) return [];
+
+  const endAnchor: PrayerAlarm['anchor'] = w.name === 'Isha' ? 'last' : 'end';
+  const half = spanMin / 2;
+  const ticks: DialTick[] = [];
+
+  for (let m = 0; m <= half; m += DIAL_STEP_MIN) {
+    ticks.push({ alarm: { anchor: 'start', minutes: m }, at: start + m * 60_000 });
   }
-  return options;
+  const back: DialTick[] = [];
+  for (let m = DIAL_STEP_MIN; spanMin - m > half; m += DIAL_STEP_MIN) {
+    back.push({ alarm: { anchor: endAnchor, minutes: m }, at: end - m * 60_000 });
+  }
+  return [...ticks, ...back.reverse()];
+}
+
+/** The dial position closest to when `alarm` rings in this window. */
+export function nearestTick(ticks: DialTick[], w: AlarmWindow, alarm: PrayerAlarm): number {
+  if (!ticks.length) return 0;
+  const exact = ticks.findIndex((t) => sameAlarm(t.alarm, alarm));
+  if (exact >= 0) return exact;
+  const at = resolveAlarmTime(w, alarm).at;
+  let best = 0;
+  for (let i = 1; i < ticks.length; i += 1) {
+    if (Math.abs(ticks[i].at - at) < Math.abs(ticks[best].at - at)) best = i;
+  }
+  return best;
 }
 
 export function sameAlarm(a: PrayerAlarm | undefined, b: PrayerAlarm | undefined): boolean {
@@ -211,18 +316,27 @@ export function sameAlarm(a: PrayerAlarm | undefined, b: PrayerAlarm | undefined
  * middle of whatever window there is.
  */
 export function resolveAlarmTime(
-  w: PrayerWindow,
+  w: AlarmWindow,
   alarm: PrayerAlarm,
 ): { at: number; clamped: boolean } {
   const start = w.start.getTime();
-  // The bound is the usable end even for a start-anchored alarm: "30 min after
-  // Asr starts" must still land before the sunset period opens.
-  const bound = (alarm.anchor === 'last' ? w.end : alarmEndFor(w)).getTime();
+  // Only an `end` alarm counts back from the *preferred* end (Isha's midnight).
+  // Every window already stops at its usable end — sunrise, the sunset makruh,
+  // Fajr — so a start-anchored alarm may run up to that: Isha's dial reaches
+  // past midnight, and "4 h 10 min after Isha starts" must not be cut short.
+  const bound = (alarm.anchor === 'end' ? alarmEndFor(w) : w.end).getTime();
+  // How far back an end-anchored alarm may reach: the window's own start for
+  // the five prayers; for Tahajjud, back to Isha.
+  const lower = Math.min(start, (w.floor ?? w.start).getTime());
   const offsetMs = Math.max(0, alarm.minutes) * 60_000;
   const span = bound - start;
 
   if (span <= 0) return { at: start, clamped: true };
-  if (span <= offsetMs) {
+
+  const fits = alarm.anchor === 'start'
+    ? start + offsetMs < bound
+    : bound - offsetMs > lower;
+  if (!fits) {
     // Rounded down to the minute so a clamped alarm still reads as a clock time.
     return { at: start + Math.floor(span / 2 / 60_000) * 60_000, clamped: true };
   }
@@ -232,11 +346,26 @@ export function resolveAlarmTime(
   };
 }
 
+/** Every window a day offers an alarm in: Tahajjud, then the five prayers. */
+export function alarmWindowsFor(day: RawTimings): AlarmWindow[] {
+  const tahajjud = tahajjudWindow(day);
+  return [...(tahajjud ? [tahajjud] : []), ...buildPrayerWindows(day)];
+}
+
+/**
+ * The clock times a prayer's alarms resolve to in one window, earliest first —
+ * what the Salah list shows under each prayer.
+ */
+export function alarmTimesFor(w: AlarmWindow, alarms: PrayerAlarm[] | undefined): number[] {
+  const times = (alarms ?? []).map((a) => resolveAlarmTime(w, a).at);
+  return [...new Set(times)].sort((a, b) => a - b);
+}
+
 /** What should happen when an instant comes due. */
 export type InstantKind = 'notify' | 'ring';
 
 export interface Instant {
-  n: PrayerName;
+  n: AlarmTarget;
   t: number;
   k: InstantKind;
 }
@@ -244,15 +373,15 @@ export interface Instant {
 /**
  * Every future thing DeenQuest has to wake up for, in one ascending list.
  *
- * Two kinds share the list so native only ever has to arm a single alarm for
- * whichever comes first:
- *   - `notify` — a quiet notification when the prayer's time arrives
- *   - `ring`   — an alarm the user set inside that prayer's window, which
- *                rings for real until dismissed
+ * Two kinds share the list so native only ever has to arm a single alarm per
+ * kind for whichever comes first:
+ *   - notify: a quiet notification when the prayer's time arrives
+ *   - ring:   an alarm the user set inside that prayer's window (or for
+ *             Tahajjud), which rings for real until dismissed
  */
 export function buildInstants(
   days: RawTimings[],
-  settings: Pick<PrayerSettings, 'notificationsEnabled' | 'mutedPrayers' | 'alarms'>,
+  settings: Pick<PrayerSettings, 'notificationsEnabled' | 'mutedPrayers'> & { alarms?: AlarmMap },
   now: Date = new Date(),
 ): Instant[] {
   const muted = new Set(settings.mutedPrayers);
@@ -272,11 +401,11 @@ export function buildInstants(
     // an end-anchored one has to move with both edges. That is what keeps
     // "30 min before Asr ends" 30 minutes before the end all year, instead of
     // creeping out of the window as the window's length changes.
-    for (const w of buildPrayerWindows(day)) {
-      const alarm = alarms[w.name];
-      if (!alarm) continue;
-      const { at } = resolveAlarmTime(w, alarm);
-      if (at > now.getTime()) out.push({ n: w.name, t: at, k: 'ring' });
+    for (const w of alarmWindowsFor(day)) {
+      for (const alarm of alarms[w.name] ?? []) {
+        const { at } = resolveAlarmTime(w, alarm);
+        if (at > now.getTime()) out.push({ n: w.name, t: at, k: 'ring' });
+      }
     }
   }
 
@@ -310,7 +439,7 @@ export async function syncSalahReminders(
 
   // The scheduler runs whenever there is anything at all to wake up for —
   // prayer notifications, alarms the user set, or both.
-  const hasAlarms = Object.keys(settings.alarms ?? {}).length > 0;
+  const hasAlarms = alarmCount(settings.alarms) > 0;
   const active = settings.notificationsEnabled || hasAlarms;
 
   await SalahAlarmModule!.setRemindersEnabled(active).catch(() => {});
@@ -328,10 +457,12 @@ export async function syncSalahReminders(
     return SalahAlarmModule!.refreshReminders().catch(() => null);
   }
 
+  const lang = await loadLanguage();
   try {
     return await SalahAlarmModule!.setSalahSchedule(
       JSON.stringify(instants),
-      JSON.stringify(ADHAN_BODY),
+      JSON.stringify(alarmBodies(lang)),
+      JSON.stringify(alarmLabels(lang)),
     );
   } catch {
     return null;
@@ -374,10 +505,46 @@ export async function canScheduleExactAlarms(): Promise<boolean> {
   return status ? status.canScheduleExact : true;
 }
 
+/**
+ * Ring a real alarm for `name` in `seconds`, through the exact path a prayer
+ * alarm takes. Resolves false when it could not be armed exactly — the same
+ * condition under which a real alarm would not ring.
+ */
+export async function testAlarm(name: AlarmTarget, seconds = 10): Promise<boolean> {
+  if (!nativeRemindersAvailable()) return false;
+  return SalahAlarmModule!.testAlarm(name, seconds).catch(() => false);
+}
+
 /** Opens Android's "Alarms & reminders" screen. False if there is none. */
 export async function openExactAlarmSettings(): Promise<boolean> {
   if (!nativeRemindersAvailable()) return false;
   return SalahAlarmModule!.openExactAlarmSettings().catch(() => false);
+}
+
+// ── Reliability: what can stop an alarm on this particular phone ─────
+
+/** Null off Android, or when the native side predates these checks. */
+export async function getAlarmHealth(): Promise<AlarmHealth | null> {
+  if (!nativeRemindersAvailable() || !SalahAlarmModule!.getAlarmHealth) return null;
+  return SalahAlarmModule!.getAlarmHealth().catch(() => null);
+}
+
+/** Android 14+'s "Full-screen notifications" switch for DeenQuest. */
+export async function openFullScreenIntentSettings(): Promise<boolean> {
+  if (!nativeRemindersAvailable()) return false;
+  return SalahAlarmModule!.openFullScreenIntentSettings().catch(() => false);
+}
+
+/** DeenQuest's App info page, where Battery -> Unrestricted lives. */
+export async function openBatterySettings(): Promise<boolean> {
+  if (!nativeRemindersAvailable()) return false;
+  return SalahAlarmModule!.openBatterySettings().catch(() => false);
+}
+
+/** The brand's autostart screen (Xiaomi, Oppo, Vivo...), else App info. */
+export async function openAutostartSettings(): Promise<boolean> {
+  if (!nativeRemindersAvailable()) return false;
+  return SalahAlarmModule!.openAutostartSettings().catch(() => false);
 }
 
 export { PRAYER_ORDER };

@@ -2,7 +2,7 @@
   "expo": {
     "name": "DeenQuest",
     "slug": "deenquest-mobile",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "scheme": "deenquest",
     "icon": "./assets/icon.png",
@@ -34,7 +34,7 @@
         "android.permission.SCHEDULE_EXACT_ALARM"
       ],
       "googleServicesFile": "./google-services.json",
-      "versionCode": 2,
+      "versionCode": 3,
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
@@ -119,7 +119,8 @@
       "@react-native-google-signin/google-signin",
       "expo-dev-client",
       "./plugins/withSalahAlarm",
-      "./plugins/withUploadSigning"
+      "./plugins/withUploadSigning",
+      "./plugins/withReleaseOptimization"
     ],
     "extra": {
       "eas": {

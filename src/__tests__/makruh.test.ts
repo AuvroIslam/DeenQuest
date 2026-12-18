@@ -42,7 +42,7 @@ describe('makruh (discouraged) windows', () => {
   it('runs for the 15 minutes before Maghrib, on the Asr row', () => {
     const m = makruhForPrayer(windows, 'Asr');
     expect(m?.start).toEqual(at('18:12'));
-    expect(m?.end).toEqual(at('18:27')); // Asr's window ends at Maghrib
+    expect(m?.end).toEqual(at('18:27')); // the makruh ends at Maghrib
     expect(m?.reason).toBe('sunset');
   });
 
@@ -104,10 +104,10 @@ describe('widget makruh signal', () => {
 
 describe('widget shows absolute times, never a stale countdown', () => {
   it('leads with when the current window ends', () => {
-    // 16:00 is inside Asr (15:30 - 18:27).
+    // 16:00 is inside Asr (15:30 - 18:12, where the sunset makruh begins).
     const d = computeWidgetData(RAW, at('16:00'));
     expect(d.activeName).toBe('Asr');
-    expect(d.activeEnds12).toBe('6:27 PM');
+    expect(d.activeEnds12).toBe('6:12 PM'); // where the sunset makruh begins
   });
 
   it('falls back to the next prayer in the gaps between windows', () => {

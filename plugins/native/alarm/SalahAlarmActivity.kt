@@ -1,6 +1,7 @@
 package com.deenquest.mobile.alarm
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -18,6 +19,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.deenquest.mobile.R
+import java.lang.ref.WeakReference
 import java.util.Date
 
 /**
@@ -33,10 +35,32 @@ import java.util.Date
  *
  * Dismiss stops the service, which is what actually silences the alarm — this
  * screen only sends the command.
+ *
+ * It can also *start* the ringer. When Android refuses the ringing service a
+ * background start, the loud fallback notification opens this screen instead,
+ * and an activity on screen is allowed to start it.
  */
 class SalahAlarmActivity : Activity() {
 
-    private companion object {
+    companion object {
+        private const val EXTRA_START_RING = "startRing"
+
+        private var current: WeakReference<SalahAlarmActivity>? = null
+
+        fun intent(context: Context, name: String, body: String, timeMs: Long, startRing: Boolean): Intent =
+            Intent(context, SalahAlarmActivity::class.java)
+                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra("name", name)
+                .putExtra("body", body)
+                .putExtra("timeMs", timeMs)
+                .putExtra(EXTRA_START_RING, startRing)
+
+        /** The alarm was dismissed elsewhere (notification, swipe) — close. */
+        fun closeAll() {
+            current?.get()?.let { it.runOnUiThread { it.finish() } }
+            current = null
+        }
+
         // Mirrors DARK_COLORS in src/theme.ts.
         const val BG = "#0F0A1E"
         const val SURFACE = "#1E1060"      // primaryBg
@@ -50,8 +74,38 @@ class SalahAlarmActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        current = WeakReference(this)
         showOverLockScreen()
         render(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val ringing = SalahReminderStore.ringing(this)
+        if (ringing == null) {
+            // Dismissed while this screen was in the background.
+            finish()
+            return
+        }
+        if (!SalahRingService.running) {
+            // Either the fallback path sent us here, or the ringer died: we are
+            // in the foreground now, so starting it is allowed.
+            val start = Intent(this, SalahRingService::class.java)
+                .putExtra("name", ringing.name)
+                .putExtra("body", ringing.body)
+                .putExtra("timeMs", ringing.timeMs)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(start)
+                else startService(start)
+            } catch (e: Exception) {
+                android.util.Log.w("SalahReminder", "Alarm screen could not start the ringer", e)
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        if (current?.get() === this) current = null
+        super.onDestroy()
     }
 
     /** A second prayer landing while this is already up — refresh in place. */
@@ -120,7 +174,10 @@ class SalahAlarmActivity : Activity() {
 
         root.addView(logoBadge())
         root.addView(text("DEENQUEST", 11f, TEXT_MUTED, topMargin = 28))
-        root.addView(text(name, 46f, TEXT, bold = true, topMargin = 10))
+        // Localised ("ফজর" in Bangla): JS hands the labels down with the schedule.
+        val shown = SalahReminderStore.displayName(this, name)
+        // Long names (Tahajjud, তাহাজ্জুদ) step down a size rather than wrap.
+        root.addView(text(shown, if (shown.length > 7) 38f else 46f, TEXT, bold = true, topMargin = 10))
 
         if (timeMs > 0L) {
             val clock = DateFormat.getTimeFormat(this).format(Date(timeMs))
@@ -133,7 +190,7 @@ class SalahAlarmActivity : Activity() {
         })
 
         root.addView(dismissButton())
-        root.addView(text("Alarm stops when you dismiss", 11.5f, TEXT_MUTED, topMargin = 16))
+        root.addView(text(SalahReminderStore.label(this, "hint", "Alarm stops when you dismiss"), 11.5f, TEXT_MUTED, topMargin = 16))
 
         return root
     }
@@ -178,7 +235,7 @@ class SalahAlarmActivity : Activity() {
         )
 
         return TextView(this).apply {
-            text = "Dismiss"
+            text = SalahReminderStore.label(this@SalahAlarmActivity, "dismiss", "Dismiss")
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
             setTypeface(typeface, Typeface.BOLD)
@@ -199,9 +256,7 @@ class SalahAlarmActivity : Activity() {
     private fun dismissAlarm() {
         // Stopping the service is what silences it; this screen is only a
         // remote control for that.
-        startService(
-            Intent(this, SalahRingService::class.java).setAction(SalahRingService.ACTION_DISMISS)
-        )
+        SalahRingService.dismiss(this)
         finish()
     }
 

@@ -1,27 +1,30 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from '@react-navigation/native';
 import {
-  AlarmClock, Check, ChevronRight, Clock, MapPin, Navigation, Search, Settings, X,
+  AlarmClock, Check, ChevronRight, Clock, MapPin, Moon, Navigation, Search, Settings,
+  ShieldCheck, TriangleAlert, X,
 } from 'lucide-react-native';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, Modal, Pressable, RefreshControl,
   ScrollView, StyleSheet, Switch, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import AlarmReliabilitySheet from '../components/AlarmReliabilitySheet';
 import PrayerAlarmSheet from '../components/PrayerAlarmSheet';
 import SalahAlarmStatus from '../components/SalahAlarmStatus';
 import { useTheme } from '../context/ThemeContext';
+import { useAlarmHealth } from '../lib/alarm-health';
 import { geocodeCity, getDeviceLocation } from '../lib/location';
 import {
-  DEFAULT_SETTINGS, getPrayerLocation, getPrayerSettings, PrayerSettings,
-  setPrayerLocation, setPrayerSettings,
+  alarmCount, DEFAULT_SETTINGS, getAlarmGuide, getPrayerLocation, getPrayerSettings,
+  onPrayerLocationChange, PrayerAlarm, PrayerSettings, setPrayerLocation, setPrayerSettings,
 } from '../lib/prayer-storage';
 import { syncPrayerData } from '../lib/prayer-sync';
-import { resolveAlarmTime } from '../lib/salah-reminders';
+import { alarmTimesFor, nativeRemindersAvailable, syncSalahReminders } from '../lib/salah-reminders';
 import {
-  buildPrayerWindows, CALC_METHODS, formatRemaining, getActivePrayer, getNextPrayer,
-  MADHABS, makruhForPrayer, PrayerWindow, RawTimings, to12h,
+  AlarmWindow, buildPrayerWindows, CALC_METHODS, formatRemaining, getActivePrayer, getNextPrayer,
+  MADHABS, makruhForPrayer, PrayerWindow, RawTimings, tahajjudWindow, to12h,
 } from '../services/prayer-api';
 import { DEPTH, RADIUS, SHADOW, type AppColors } from '../theme';
 
@@ -49,23 +52,32 @@ export default function SalahScreen() {
 
   const [raw, setRaw] = useState<RawTimings | null>(null);
   const [hasLocation, setHasLocation] = useState<boolean | null>(null);
+  const [locSource, setLocSource] = useState<'gps' | 'city'>('gps');
+  const [locFailed, setLocFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [now, setNow] = useState(new Date());
   const [settings, setSettings] = useState<PrayerSettings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [alarmFor, setAlarmForPrayer] = useState<PrayerWindow | null>(null);
+  const [alarmFor, setAlarmForPrayer] = useState<AlarmWindow | null>(null);
+  const [reliabilityOpen, setReliabilityOpen] = useState(false);
+  const health = useAlarmHealth();
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const load = useCallback(async (force = false) => {
     const loc = await getPrayerLocation();
     setHasLocation(!!loc);
+    setLocSource(loc?.source ?? 'gps');
     setSettings(await getPrayerSettings());
     if (!loc) { setLoading(false); return; }
     const data = await syncPrayerData(force);
     setRaw(data);
     setLoading(false);
   }, []);
+
+  // The app moved the location while this screen is up (it noticed the user
+  // has travelled): show the new city's times now, not on the next visit.
+  useEffect(() => onPrayerLocationChange(() => { load(false); }), [load]);
 
   useFocusEffect(useCallback(() => {
     load(false);
@@ -79,11 +91,19 @@ export default function SalahScreen() {
     setRefreshing(false);
   };
 
-  const applyLocation = async (resolve: () => Promise<{ latitude: number; longitude: number; label: string } | null>) => {
+  const applyLocation = async (
+    resolve: () => Promise<{ latitude: number; longitude: number; label: string } | null>,
+    source: 'gps' | 'city',
+  ) => {
     setLoading(true);
-    const loc = await resolve();
-    if (!loc) { setLoading(false); return false; }
-    await setPrayerLocation(loc);
+    setLocFailed(false);
+    const loc = await resolve().catch(() => null);
+    // Said out loud: from Prayer Settings the sheet has already closed, so a
+    // silent failure looked like the button simply did nothing.
+    if (!loc) { setLoading(false); setLocFailed(true); return false; }
+    // "Use my location" follows the phone from now on; a typed city stays put.
+    setLocSource(source);
+    await setPrayerLocation({ ...loc, source });
     setHasLocation(true);
     const data = await syncPrayerData(true);
     setRaw(data);
@@ -101,6 +121,51 @@ export default function SalahScreen() {
   };
 
   const windows: PrayerWindow[] = useMemo(() => (raw ? buildPrayerWindows(raw) : []), [raw]);
+  const tahajjud = useMemo(() => (raw ? tahajjudWindow(raw) : null), [raw]);
+
+  const totalAlarms = alarmCount(settings.alarms);
+  // Only the failures that stop an alarm outright earn a banner on the main
+  // screen; the softer advice waits in the reliability sheet.
+  const blocking = totalAlarms > 0 && health.checks.some((c) => c.required && !c.ok);
+
+  // Read through a ref: the alarm sheet saves on every add / remove / undo, and
+  // two quick taps must each build on the other's result, not on the settings
+  // this render happened to close over.
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const addedFirstAlarm = useRef(false);
+
+  const saveAlarms = async (target: AlarmWindow, list: PrayerAlarm[]) => {
+    const prev = settingsRef.current;
+    const nextAlarms = { ...(prev.alarms ?? {}) };
+    if (list.length) nextAlarms[target.name] = list;
+    else delete nextAlarms[target.name];
+    const next = { ...prev, alarms: nextAlarms };
+    if (alarmCount(prev.alarms) === 0 && list.length > 0) addedFirstAlarm.current = true;
+
+    settingsRef.current = next;
+    setSettings(next);
+    await setPrayerSettings(next);
+    // Alarms do not change prayer times, so no refetch: re-arming from the
+    // cached calendar is instant and works offline.
+    await syncSalahReminders(next).catch(() => {});
+    health.refresh();
+  };
+
+  const closeAlarmSheet = async () => {
+    setAlarmForPrayer(null);
+    // The first alarm is the moment reliability matters to someone, so the
+    // guide opens itself then — once. The delay lets the alarm sheet finish
+    // sliding away; Android does not stack two modals mid-animation cleanly.
+    if (addedFirstAlarm.current && nativeRemindersAvailable()) {
+      addedFirstAlarm.current = false;
+      const guide = await getAlarmGuide();
+      if (!guide.seen) setTimeout(() => setReliabilityOpen(true), 400);
+    }
+  };
+
+  /** "4:40 AM · 5:30 AM" under a row, and the matching screen-reader text. */
+  const alarmLine = (w: AlarmWindow) => alarmTimesFor(w, settings.alarms?.[w.name]).map((ms) => dateTo12h(new Date(ms))).join(' · ');
   const next = useMemo(() => getNextPrayer(windows, now), [windows, now]);
   const active = useMemo(() => getActivePrayer(windows, now), [windows, now]);
   const remainingMs = next ? next.start.getTime() - now.getTime() : 0;
@@ -134,8 +199,8 @@ export default function SalahScreen() {
         <LocationSetup
           styles={styles}
           colors={colors}
-          onUseGps={() => applyLocation(getDeviceLocation)}
-          onSearchCity={(q) => applyLocation(() => geocodeCity(q))}
+          onUseGps={() => applyLocation(getDeviceLocation, 'gps')}
+          onSearchCity={(q) => applyLocation(() => geocodeCity(q), 'city')}
         />
       ) : loading ? (
         <View style={styles.center}><ActivityIndicator size="large" color={colors.primary} /></View>
@@ -177,12 +242,61 @@ export default function SalahScreen() {
 
           <Text style={styles.hijri}>{raw.hijri} · {raw.gregorianReadable}</Text>
 
-          {/* 5 prayers */}
+          {locFailed && (
+            <Pressable style={styles.locError} onPress={() => setLocFailed(false)} accessibilityRole="button">
+              <MapPin size={15} color={colors.error} />
+              <Text style={styles.locErrorText}>{t('salah.cityFailed')}</Text>
+              <X size={15} color={colors.error} />
+            </Pressable>
+          )}
+
+          {blocking && (
+            <Pressable style={styles.banner} onPress={() => setReliabilityOpen(true)} accessibilityRole="button">
+              <TriangleAlert size={16} color={colors.error} />
+              <Text style={styles.bannerText}>{t('salah.healthTitle')}</Text>
+              <Text style={styles.bannerFix}>{t('salah.healthFix')}</Text>
+              <ChevronRight size={16} color={colors.error} />
+            </Pressable>
+          )}
+
           <View style={styles.list}>
+            {/* Tahajjud: optional, so it sits quieter than the five — a
+                surface tint instead of a card, and no countdown of its own. */}
+            {tahajjud && (() => {
+              const line = alarmLine(tahajjud);
+              const isNow = now >= tahajjud.start && now < tahajjud.end;
+              return (
+                <View style={[styles.prayerRow, styles.tahajjudRow, isNow && styles.tahajjudRowNow]}>
+                  <View style={styles.prayerLeft}>
+                    <View style={styles.tahajjudHead}>
+                      <Moon size={14} color={colors.primary} />
+                      <Text style={[styles.prayerName, isNow && styles.prayerNameHi]}>{pn('Tahajjud')}</Text>
+                    </View>
+                    <Text style={styles.prayerWindow}>
+                      {dateTo12h(tahajjud.start)} – {dateTo12h(tahajjud.end)}
+                    </Text>
+                    <Text style={styles.tahajjudSub}>{t('salah.tahajjudSub')}</Text>
+                    {!!line && <AlarmLine styles={styles} colors={colors} text={line} />}
+                  </View>
+                  <View style={styles.prayerRight}>
+                    <AlarmButton
+                      styles={styles}
+                      colors={colors}
+                      count={settings.alarms?.Tahajjud?.length ?? 0}
+                      onPress={() => setAlarmForPrayer(tahajjud)}
+                      label={line
+                        ? t('salah.alarmsA11y', { name: pn('Tahajjud'), times: line })
+                        : t('salah.alarmSetForA11y', { name: pn('Tahajjud') })}
+                    />
+                  </View>
+                </View>
+              );
+            })()}
+
             {windows.map((w) => {
               const isActive = active?.name === w.name;
               const isNext = next?.name === w.name;
-              const alarmSet = settings.alarms?.[w.name] !== undefined;
+              const line = alarmLine(w);
               const makruh = makruhForPrayer(windows, w.name);
               const makruhNow = !!makruh && now >= makruh.start && now < makruh.end;
               return (
@@ -215,6 +329,7 @@ export default function SalahScreen() {
                         })}
                       </Text>
                     )}
+                    {!!line && <AlarmLine styles={styles} colors={colors} text={line} />}
                   </View>
                   <View style={styles.prayerRight}>
                     {/* No "Now"/"Passed"/"Upcoming" labels: the row's own
@@ -227,21 +342,15 @@ export default function SalahScreen() {
                         </Text>
                       </View>
                     )}
-                    <Pressable
+                    <AlarmButton
+                      styles={styles}
+                      colors={colors}
+                      count={settings.alarms?.[w.name]?.length ?? 0}
                       onPress={() => setAlarmForPrayer(w)}
-                      hitSlop={10}
-                      style={[styles.alarmBtn, alarmSet && styles.alarmBtnOn]}
-                      accessibilityLabel={
-                        alarmSet
-                          ? t('salah.alarmSetA11y', {
-                            name: pn(w.name),
-                            time: dateTo12h(new Date(resolveAlarmTime(w, settings.alarms[w.name]!).at)),
-                          })
-                          : t('salah.alarmSetForA11y', { name: pn(w.name) })
-                      }
-                    >
-                      <AlarmClock size={17} color={alarmSet ? '#fff' : colors.primary} />
-                    </Pressable>
+                      label={line
+                        ? t('salah.alarmsA11y', { name: pn(w.name), times: line })
+                        : t('salah.alarmSetForA11y', { name: pn(w.name) })}
+                    />
                   </View>
                 </View>
               );
@@ -258,30 +367,67 @@ export default function SalahScreen() {
 
       {alarmFor && (
         <PrayerAlarmSheet
-          prayer={alarmFor}
-          current={settings.alarms?.[alarmFor.name]}
-          onClose={() => setAlarmForPrayer(null)}
-          onChoose={(alarm) => {
-            const nextAlarms = { ...(settings.alarms ?? {}) };
-            if (alarm === null) delete nextAlarms[alarmFor.name];
-            else nextAlarms[alarmFor.name] = alarm;
-            setAlarmForPrayer(null);
-            saveSettings({ ...settings, alarms: nextAlarms });
-          }}
+          window={alarmFor}
+          current={settings.alarms?.[alarmFor.name] ?? []}
+          onClose={closeAlarmSheet}
+          onSave={(list) => saveAlarms(alarmFor, list)}
         />
       )}
+
+      <AlarmReliabilitySheet
+        visible={reliabilityOpen}
+        onClose={() => { setReliabilityOpen(false); health.refresh(); }}
+      />
 
       <SettingsSheet
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         settings={settings}
         onChange={saveSettings}
-        onChangeLocationGps={() => applyLocation(getDeviceLocation)}
-        onChangeLocationCity={(q) => applyLocation(() => geocodeCity(q))}
+        onChangeLocationGps={() => applyLocation(getDeviceLocation, 'gps')}
+        onChangeLocationCity={(q) => applyLocation(() => geocodeCity(q), 'city')}
+        locSource={locSource}
+        onOpenReliability={() => {
+          setSettingsOpen(false);
+          setTimeout(() => setReliabilityOpen(true), 400);
+        }}
         styles={styles}
         colors={colors}
       />
     </SafeAreaView>
+  );
+}
+
+function AlarmLine({ styles, colors, text }: {
+  styles: ReturnType<typeof makeStyles>; colors: AppColors; text: string;
+}) {
+  return (
+    <View style={styles.alarmLine}>
+      <AlarmClock size={11} color={colors.primary} />
+      <Text style={styles.alarmLineText} numberOfLines={2}>{text}</Text>
+    </View>
+  );
+}
+
+/** Filled once any alarm is set; a count badge once there is more than one. */
+function AlarmButton({ styles, colors, count, onPress, label }: {
+  styles: ReturnType<typeof makeStyles>; colors: AppColors;
+  count: number; onPress: () => void; label: string;
+}) {
+  const on = count > 0;
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={10}
+      style={[styles.alarmBtn, on && styles.alarmBtnOn]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      <AlarmClock size={17} color={on ? '#fff' : colors.primary} />
+      {count > 1 && (
+        <View style={styles.alarmBadge}><Text style={styles.alarmBadgeText}>{count}</Text></View>
+      )}
+    </Pressable>
   );
 }
 
@@ -344,11 +490,16 @@ function LocationSetup({ styles, colors, onUseGps, onSearchCity }: {
   );
 }
 
-function SettingsSheet({ open, onClose, settings, onChange, onChangeLocationGps, onChangeLocationCity, styles, colors }: {
+function SettingsSheet({
+  open, onClose, settings, onChange, onChangeLocationGps, onChangeLocationCity,
+  onOpenReliability, locSource, styles, colors,
+}: {
   open: boolean; onClose: () => void; settings: PrayerSettings;
   onChange: (s: PrayerSettings) => void;
   onChangeLocationGps: () => Promise<boolean>;
   onChangeLocationCity: (q: string) => Promise<boolean>;
+  onOpenReliability: () => void;
+  locSource: 'gps' | 'city';
   styles: ReturnType<typeof makeStyles>; colors: AppColors;
 }) {
   const { t } = useTheme();
@@ -374,7 +525,7 @@ function SettingsSheet({ open, onClose, settings, onChange, onChangeLocationGps,
           <ScrollView showsVerticalScrollIndicator={false}>
             {/* Location */}
             <Text style={styles.sheetSection}>{t('salah.location')}</Text>
-            <Pressable style={styles.sheetRow} onPress={onChangeLocationGps}>
+            <Pressable style={styles.sheetRow} onPress={() => { onClose(); onChangeLocationGps(); }}>
               <View style={styles.sheetRowLeft}><Navigation size={16} color={colors.primary} /><Text style={styles.sheetRowLabel}>{t('salah.useCurrent')}</Text></View>
               <ChevronRight size={16} color={colors.textMuted} />
             </Pressable>
@@ -390,6 +541,9 @@ function SettingsSheet({ open, onClose, settings, onChange, onChangeLocationGps,
                 returnKeyType="search"
               />
             </View>
+            <Text style={styles.locHint}>
+              {locSource === 'city' ? t('salah.locFixed') : t('salah.locAuto')}
+            </Text>
 
             {/* Calculation method */}
             <Text style={styles.sheetSection}>{t('salah.method')}</Text>
@@ -438,6 +592,15 @@ function SettingsSheet({ open, onClose, settings, onChange, onChangeLocationGps,
               />
             </View>
             <SalahAlarmStatus colors={colors} enabled={settings.notificationsEnabled} />
+            {nativeRemindersAvailable() && (
+              <Pressable style={[styles.sheetRow, { marginTop: 10 }]} onPress={onOpenReliability}>
+                <View style={styles.sheetRowLeft}>
+                  <ShieldCheck size={16} color={colors.primary} />
+                  <Text style={styles.sheetRowLabel}>{t('salah.reliability')}</Text>
+                </View>
+                <ChevronRight size={16} color={colors.textMuted} />
+              </Pressable>
+            )}
             <View style={{ height: 24 }} />
           </ScrollView>
         </Pressable>
@@ -527,6 +690,40 @@ function makeStyles(colors: AppColors) {
       backgroundColor: colors.primaryBg,
     },
     alarmBtnOn: { backgroundColor: colors.primary },
+    alarmBadge: {
+      position: 'absolute', top: -4, right: -4, minWidth: 17, height: 17,
+      borderRadius: 9, paddingHorizontal: 4,
+      backgroundColor: colors.accent, borderWidth: 1.5, borderColor: colors.card,
+      alignItems: 'center', justifyContent: 'center',
+    },
+    alarmBadgeText: { color: '#fff', fontSize: 9.5, fontWeight: '800' },
+    alarmLine: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 },
+    alarmLineText: {
+      color: colors.primary, fontSize: 11.5, fontWeight: '700', flexShrink: 1,
+      fontVariant: ['tabular-nums'],
+    },
+    tahajjudRow: {
+      backgroundColor: colors.surface, borderStyle: 'dashed', paddingVertical: 12,
+      shadowOpacity: 0, elevation: 0,
+    },
+    tahajjudRowNow: { borderColor: colors.primary, borderStyle: 'solid' },
+    tahajjudHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    tahajjudSub: { color: colors.textMuted, fontSize: 11, fontStyle: 'italic' },
+    banner: {
+      flexDirection: 'row', alignItems: 'center', gap: 8,
+      backgroundColor: `${colors.error}14`, borderRadius: RADIUS.lg,
+      borderWidth: 1, borderColor: `${colors.error}55`,
+      paddingHorizontal: 14, paddingVertical: 12,
+    },
+    bannerText: { flex: 1, color: colors.error, fontSize: 13.5, fontWeight: '800' },
+    bannerFix: { color: colors.error, fontSize: 13, fontWeight: '800' },
+    locError: {
+      flexDirection: 'row', alignItems: 'center', gap: 8,
+      backgroundColor: `${colors.error}10`, borderRadius: RADIUS.lg,
+      borderWidth: 1, borderColor: `${colors.error}40`, paddingHorizontal: 14, paddingVertical: 10,
+    },
+    locErrorText: { flex: 1, color: colors.error, fontSize: 12.5, fontWeight: '600', lineHeight: 17 },
+    locHint: { color: colors.textMuted, fontSize: 11.5, lineHeight: 16, marginTop: 8, paddingHorizontal: 4 },
     statusPillNext: { backgroundColor: colors.primaryBg, borderRadius: RADIUS.full, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: `${colors.primary}44` },
     statusPillNextText: { color: colors.primary, fontSize: 11, fontWeight: '700' },
     footnote: { color: colors.textMuted, fontSize: 11, textAlign: 'center', marginTop: 4 },

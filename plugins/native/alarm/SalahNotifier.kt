@@ -39,6 +39,9 @@ object SalahNotifier {
 
     private const val NOTIFICATION_ID = 8100
 
+    /** One fixed id, so the ringer can take the fallback down once it is up. */
+    private const val FALLBACK_NOTIFICATION_ID = 8300
+
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -88,13 +91,21 @@ object SalahNotifier {
     /** The quiet reminder at a prayer's own time. */
     fun notifyPrayer(context: Context, name: String, timeMs: Long) {
         ensureChannel(context)
-        post(context, name, timeMs, CHANNEL_ID, "$name — ${clock(context, timeMs)}", insistent = false)
+        val title = "${SalahReminderStore.displayName(context, name)} — ${clock(context, timeMs)}"
+        post(context, name, timeMs, CHANNEL_ID, title, insistent = false)
     }
 
-    /** The loud stand-in for an alarm we could not ring. */
+    /**
+     * The loud stand-in for an alarm we could not ring. Its full-screen intent
+     * opens the alarm screen, which starts the real ringer from the foreground.
+     */
     fun notifyAlarmFallback(context: Context, name: String, timeMs: Long) {
         ensureFallbackChannel(context)
-        post(context, name, timeMs, FALLBACK_CHANNEL_ID, "$name — time to pray", insistent = true)
+        post(context, name, timeMs, FALLBACK_CHANNEL_ID, SalahReminderStore.alarmTitle(context, name), insistent = true)
+    }
+
+    fun cancelAlarmFallback(context: Context) {
+        context.getSystemService(NotificationManager::class.java)?.cancel(FALLBACK_NOTIFICATION_ID)
     }
 
     private fun clock(context: Context, timeMs: Long): String =
@@ -114,12 +125,19 @@ object SalahNotifier {
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             // Read on the JS side to jump straight to the Salah screen.
             .putExtra("screen", "Salah")
-        val contentIntent = PendingIntent.getActivity(
-            context, 0, launch,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
         val body = SalahReminderStore.bodyFor(context, name) ?: "It's time for $name."
+
+        val contentIntent = if (insistent) {
+            PendingIntent.getActivity(
+                context, 4, SalahAlarmActivity.intent(context, name, body, timeMs, startRing = true),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        } else {
+            PendingIntent.getActivity(
+                context, 0, launch,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
 
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(context, channelId)
@@ -133,7 +151,7 @@ object SalahNotifier {
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setSmallIcon(R.drawable.notification_icon)
             .setContentIntent(contentIntent)
-            .setAutoCancel(true)
+            .setAutoCancel(!insistent)
             .setCategory(if (insistent) Notification.CATEGORY_ALARM else Notification.CATEGORY_REMINDER)
             .setWhen(timeMs)
             .setShowWhen(true)
@@ -141,6 +159,13 @@ object SalahNotifier {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             @Suppress("DEPRECATION")
             builder.setPriority(Notification.PRIORITY_HIGH)
+        }
+
+        if (insistent) {
+            // Over the lock screen it becomes the alarm screen; swiping it away
+            // is a person acting on it, so that dismisses the alarm for good.
+            builder.setFullScreenIntent(contentIntent, true)
+            builder.setDeleteIntent(SalahReminderReceiver.dismissIntent(context))
         }
 
         val notification = builder.build()
@@ -151,7 +176,10 @@ object SalahNotifier {
         try {
             // A distinct id per prayer so Fajr does not overwrite an unread Isha,
             // but stable per prayer so the same one can never stack up.
-            manager.notify(NOTIFICATION_ID + prayerSlot(name), notification)
+            manager.notify(
+                if (insistent) FALLBACK_NOTIFICATION_ID else NOTIFICATION_ID + prayerSlot(name),
+                notification
+            )
             Log.d(TAG, "Posted $name ${if (insistent) "alarm fallback" else "reminder"}")
         } catch (e: SecurityException) {
             // POST_NOTIFICATIONS not granted — the scheduling loop must continue
@@ -167,6 +195,7 @@ object SalahNotifier {
         "Asr" -> 2
         "Maghrib" -> 3
         "Isha" -> 4
-        else -> 5
+        "Tahajjud" -> 5
+        else -> 6
     }
 }

@@ -7,11 +7,13 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -26,16 +28,20 @@ import com.deenquest.mobile.MainActivity
 import com.deenquest.mobile.R
 
 /**
- * Rings the adhan alarm until the user dismisses it.
+ * Rings the alarm until a person dismisses it. There is no timeout.
  *
- * Uses the phone's own default ALARM ringtone rather than a bundled clip, so it
- * sounds like every other alarm the user has already chosen to wake up to — and
- * it plays on the alarm stream, which stays audible with the ringer silenced.
+ * Built so that no single failure leaves the phone silent:
+ *   - **Sound.** The user's own alarm tone first, then their ringtone, then a
+ *     tone bundled in the app, then a generated beep. A tone set to "None", a
+ *     custom file we cannot read, or storage still locked after a reboot all
+ *     fall through to the next rather than to silence.
+ *   - **Volume.** An alarm stream turned (nearly) all the way down is raised to a floor
+ *     for the ring, and put back afterwards.
+ *   - **Staying alive.** A health check restarts playback that stalls. If the
+ *     process itself is killed, the persisted ringing state plus the watchdog
+ *     alarm (see SalahReminderScheduler.armWatchdog) start it again.
  *
- * Started only from SalahReminderReceiver, which is woken by an exact alarm.
- * That exact-alarm provenance is what lets a background foreground-service
- * start succeed on Android 12+; when exact alarms are not permitted the start
- * is refused and the receiver falls back to a plain notification instead.
+ * Plays on the alarm stream, which stays audible with the ringer silenced.
  */
 class SalahRingService : Service() {
     companion object {
@@ -44,28 +50,70 @@ class SalahRingService : Service() {
         const val ACTION_DISMISS = "com.deenquest.mobile.alarm.RING_DISMISS"
         private const val NOTIFICATION_ID = 8200
 
+        /** How often playback is checked and, if stalled, restarted. */
+        private const val HEALTH_CHECK_MS = 5_000L
+
         /**
-         * A prayer alarm nobody is present to hear must not run the battery
-         * flat. Long enough to be genuinely alarming, short enough to be safe.
+         * An alarm stream below this share of its maximum is raised to it for
+         * the ring. Low on purpose: it exists to stop an alarm going off at a
+         * volume nobody can hear, not to overrule someone who likes quiet ones.
          */
-        private const val MAX_RING_MS = 5L * 60L * 1000L
+        private const val VOLUME_FLOOR = 0.2f
 
         private val VIBRATE_PATTERN = longArrayOf(0, 500, 250, 500, 250, 500, 250, 500)
+
+        /** True while a ringer is up in this process; read by the watchdog. */
+        @Volatile var running = false
+            private set
 
         /** The user's own alarm sound, with sensible fallbacks. */
         fun alarmUri(): Uri? =
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+
+        /** Stop the alarm from anywhere in the app. */
+        fun dismiss(context: Context) {
+            val ctx = context.applicationContext
+            // Cleared first: from here on nothing may bring the alarm back.
+            SalahReminderStore.clearRinging(ctx)
+            SalahReminderScheduler.cancelWatchdog(ctx)
+            SalahNotifier.cancelAlarmFallback(ctx)
+            ctx.stopService(Intent(ctx, SalahRingService::class.java))
+            SalahAlarmActivity.closeAll()
+        }
     }
 
+    private val attrs: AudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ALARM)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
+
     private var mediaPlayer: MediaPlayer? = null
+    private var tone: ToneGenerator? = null
     private var vibrator: Vibrator? = null
     private var audioManager: AudioManager? = null
     private var focusRequest: AudioFocusRequest? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var raisedVolumeFrom: Int? = null
+    private var raisedVolumeTo: Int = -1
     private val handler = Handler(Looper.getMainLooper())
-    private val ringTimeout = Runnable { stopSelf() }
     private var ringing = false
+
+    /** Sound sources still to try, in order. */
+    private var candidates: MutableList<Uri> = mutableListOf()
+
+    private val healthCheck = object : Runnable {
+        override fun run() {
+            if (!ringing) return
+            val playing = try { mediaPlayer?.isPlaying == true } catch (e: Exception) { false }
+            if (!playing && tone == null) {
+                Log.w(TAG, "Alarm sound stalled — restarting it")
+                startSound()
+            }
+            handler.postDelayed(this, HEALTH_CHECK_MS)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -74,35 +122,56 @@ class SalahRingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_DISMISS) {
-            dismiss()
+            dismiss(this)
             return START_NOT_STICKY
         }
 
-        val name = intent?.getStringExtra("name") ?: "Salah"
-        val body = intent?.getStringExtra("body") ?: "It's time to pray."
-        val timeMs = intent?.getLongExtra("timeMs", 0L) ?: 0L
+        // A null intent is Android restarting us after killing the process;
+        // the persisted state says what was ringing. None means it was dismissed.
+        val saved = SalahReminderStore.ringing(this)
+        val name = intent?.getStringExtra("name") ?: saved?.name
+        if (name == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val body = intent?.getStringExtra("body") ?: saved?.body ?: "It's time to pray."
+        val timeMs = intent?.getLongExtra("timeMs", 0L)?.takeIf { it > 0L } ?: saved?.timeMs ?: 0L
+        SalahReminderStore.setRinging(this, SalahReminderStore.Ringing(name, body, timeMs))
 
-        startForeground(NOTIFICATION_ID, buildNotification(name, body, timeMs))
+        try {
+            val notification = buildNotification(name, body, timeMs)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (e: Exception) {
+            // Refused (background-start rules). The ringing state and watchdog
+            // stay in place; the insistent notification carries it from here.
+            Log.w(TAG, "Foreground start refused; handing over to the loud notification", e)
+            SalahNotifier.notifyAlarmFallback(this, name, timeMs)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        running = true
+        SalahNotifier.cancelAlarmFallback(this)
 
         // A second prayer landing while we are already ringing refreshes the
-        // notification rather than stacking a second MediaPlayer on the first.
+        // notification rather than stacking a second player on the first.
         if (!ringing) {
             ringing = true
-            startRinging()
+            acquireWakeLock()
+            raiseVolume()
+            requestFocus()
+            candidates = soundCandidates()
+            startSound()
             startVibration()
-            handler.postDelayed(ringTimeout, MAX_RING_MS)
+            handler.postDelayed(healthCheck, HEALTH_CHECK_MS)
+            SalahReminderScheduler.armWatchdog(this)
         }
-        return START_NOT_STICKY
-    }
-
-    private fun dismiss() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
-        }
-        stopSelf()
+        // STICKY: if Android kills us to reclaim memory it restarts us, and the
+        // persisted state above tells the restart what to ring.
+        return START_STICKY
     }
 
     private fun ensureChannel(context: Context) {
@@ -123,31 +192,17 @@ class SalahRingService : Service() {
     }
 
     private fun buildNotification(name: String, body: String, timeMs: Long): Notification {
-        val launch = Intent(this, MainActivity::class.java)
-            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra("screen", "Salah")
-        val contentIntent = PendingIntent.getActivity(
-            this, 0, launch,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val dismissIntent = Intent(this, SalahRingService::class.java).setAction(ACTION_DISMISS)
-        val dismissPending = PendingIntent.getService(
-            this, 1, dismissIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        // A broadcast, not a service start: a receiver can always be reached,
+        // whereas a background service start can be refused.
+        val dismissPending = SalahReminderReceiver.dismissIntent(this)
 
         // The full-screen alarm, shown over the lock screen like a clock app.
         // Android falls back to the heads-up notification on its own when it
         // declines to launch this (permission not granted, or screen in use),
-        // so the alarm is still dismissable either way.
-        val fullScreen = Intent(this, SalahAlarmActivity::class.java)
-            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra("name", name)
-            .putExtra("body", body)
-            .putExtra("timeMs", timeMs)
+        // so the alarm is still dismissable either way. Tapping the heads-up
+        // opens the same screen.
         val fullScreenPending = PendingIntent.getActivity(
-            this, 2, fullScreen,
+            this, 2, SalahAlarmActivity.intent(this, name, body, timeMs, startRing = false),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -159,61 +214,138 @@ class SalahRingService : Service() {
         }
 
         return builder
-            .setContentTitle("$name — time to pray")
+            .setContentTitle(SalahReminderStore.alarmTitle(this, name))
             .setContentText(body)
             .setSmallIcon(R.drawable.notification_icon)
-            .setContentIntent(contentIntent)
+            .setContentIntent(fullScreenPending)
+            // Android 14+ lets a person swipe even an ongoing notification away.
+            // That is a person acting on the alarm, so it counts as a dismiss.
             .setDeleteIntent(dismissPending)
             .setFullScreenIntent(fullScreenPending, true)
             .setAutoCancel(false)
-            // Ongoing: swiping it away would leave the alarm ringing with no
-            // visible way to stop it. Dismiss is the single off switch.
             .setOngoing(true)
             .setCategory(Notification.CATEGORY_ALARM)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .addAction(R.drawable.notification_icon, "Dismiss", dismissPending)
+            .addAction(R.drawable.notification_icon, SalahReminderStore.label(this, "dismiss", "Dismiss"), dismissPending)
             .build()
     }
 
-    private fun startRinging() {
-        val attrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
+    // ── sound ────────────────────────────────────────────────────────
 
-        requestFocus(attrs)
-
-        val uri = alarmUri()
-        if (uri == null) {
-            Log.w(TAG, "No alarm ringtone available on this device")
-            stopSelf()
-            return
+    /**
+     * Every sound worth trying, best first. The *actual* URIs are resolved
+     * rather than the settings indirection, so "None" shows up as a missing
+     * entry here instead of a player that prepares and then plays nothing.
+     */
+    private fun soundCandidates(): MutableList<Uri> {
+        val out = mutableListOf<Uri>()
+        fun add(uri: Uri?) { if (uri != null && uri !in out) out.add(uri) }
+        for (type in listOf(RingtoneManager.TYPE_ALARM, RingtoneManager.TYPE_RINGTONE)) {
+            try { add(RingtoneManager.getActualDefaultRingtoneUri(this, type)) } catch (e: Exception) {}
         }
+        // Ships inside the APK: readable before the first unlock and whatever
+        // the user has done to their sound settings.
+        add(Uri.parse("android.resource://$packageName/${R.raw.salah_alarm}"))
+        return out
+    }
 
-        try {
-            mediaPlayer = MediaPlayer().apply {
-                setDataSource(this@SalahRingService, uri)
-                setAudioAttributes(attrs)
-                // Keeps the CPU alive across the loop with the screen off;
-                // without it playback can stall once the device settles.
-                setWakeMode(this@SalahRingService, PowerManager.PARTIAL_WAKE_LOCK)
-                isLooping = true
-                setOnErrorListener { _, what, extra ->
-                    Log.e(TAG, "MediaPlayer error $what/$extra")
-                    stopSelf()
-                    true
+    /** Play the next candidate that works; a generated tone when none does. */
+    private fun startSound() {
+        releasePlayer()
+        while (candidates.isNotEmpty()) {
+            val uri = candidates.first()
+            // Held locally until it is playing: a player that throws half-way
+            // through set-up must still be released, or every failed sound
+            // leaks one.
+            val player = MediaPlayer()
+            try {
+                player.apply {
+                    setDataSource(this@SalahRingService, uri)
+                    setAudioAttributes(attrs)
+                    isLooping = true
+                    setOnErrorListener { _, what, extra ->
+                        Log.e(TAG, "MediaPlayer error $what/$extra on $uri — trying the next sound")
+                        candidates.remove(uri)
+                        handler.post { if (ringing) startSound() }
+                        true
+                    }
+                    prepare()
+                    start()
                 }
-                prepare()
-                start()
+                mediaPlayer = player
+                Log.d(TAG, "Ringing salah alarm with $uri")
+                return
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not play $uri — trying the next sound", e)
+                player.release()
+                candidates.remove(uri)
             }
-            Log.d(TAG, "Ringing salah alarm with $uri")
+        }
+        startTone()
+    }
+
+    /** Last resort: a beep synthesised on the alarm stream. Cannot fail to load. */
+    private fun startTone() {
+        if (tone != null) return
+        try {
+            tone = ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME).also {
+                // A continuous, repeating alert pattern; -1 means until stopped.
+                it.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, -1)
+            }
+            Log.w(TAG, "No playable alarm sound — using the generated tone")
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to ring alarm", e)
-            stopSelf()
+            Log.e(TAG, "Even the generated tone failed; vibration only", e)
         }
     }
 
-    private fun requestFocus(attrs: AudioAttributes) {
+    private fun releasePlayer() {
+        mediaPlayer?.let {
+            try { if (it.isPlaying) it.stop() } catch (e: Exception) {}
+            it.release()
+        }
+        mediaPlayer = null
+    }
+
+    /** Holds the CPU across the loop with the screen off. Released on dismiss. */
+    private fun acquireWakeLock() {
+        if (wakeLock != null) return
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "DeenQuest:SalahAlarm").apply {
+            setReferenceCounted(false)
+            acquire()
+        }
+    }
+
+    private fun raiseVolume() {
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        try {
+            val max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+            val floor = maxOf(1, kotlin.math.ceil(max * VOLUME_FLOOR).toInt())
+            val current = am.getStreamVolume(AudioManager.STREAM_ALARM)
+            if (current < floor) {
+                am.setStreamVolume(AudioManager.STREAM_ALARM, floor, 0)
+                raisedVolumeFrom = current
+                raisedVolumeTo = floor
+                Log.d(TAG, "Alarm volume $current/$max raised to $floor for the ring")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not raise alarm volume", e)
+        }
+    }
+
+    private fun restoreVolume() {
+        val from = raisedVolumeFrom ?: return
+        raisedVolumeFrom = null
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        try {
+            // Leave it alone if the user changed it themselves while ringing.
+            if (am.getStreamVolume(AudioManager.STREAM_ALARM) == raisedVolumeTo) {
+                am.setStreamVolume(AudioManager.STREAM_ALARM, from, 0)
+            }
+        } catch (e: Exception) {}
+    }
+
+    private fun requestFocus() {
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         val am = audioManager ?: return
         // Best effort — an alarm rings regardless, but asking pauses whatever
@@ -251,10 +383,6 @@ class SalahRingService : Service() {
         val v = vibrator ?: return
         if (!v.hasVibrator()) return
 
-        val attrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
         // Repeat index 0 — the pattern restarts until cancelled, matching the
         // looping tone.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -266,16 +394,18 @@ class SalahRingService : Service() {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(ringTimeout)
+        handler.removeCallbacksAndMessages(null)
         ringing = false
-        mediaPlayer?.let {
-            if (it.isPlaying) it.stop()
-            it.release()
-        }
-        mediaPlayer = null
+        running = false
+        releasePlayer()
+        tone?.let { it.stopTone(); it.release() }
+        tone = null
         abandonFocus()
+        restoreVolume()
         vibrator?.cancel()
         vibrator = null
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
         super.onDestroy()
     }
 
