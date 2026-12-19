@@ -2,7 +2,7 @@
   "expo": {
     "name": "DeenQuest",
     "slug": "deenquest-mobile",
-    "version": "1.0.2",
+    "version": "1.1.0",
     "orientation": "portrait",
     "scheme": "deenquest",
     "icon": "./assets/icon.png",
@@ -27,18 +27,18 @@
       "package": "com.deenquest.mobile",
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
-        "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.VIBRATE",
         "android.permission.RECEIVE_BOOT_COMPLETED",
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.SCHEDULE_EXACT_ALARM"
       ],
       "googleServicesFile": "./google-services.json",
-      "versionCode": 3,
+      "versionCode": 5,
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.SYSTEM_ALERT_WINDOW"
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.ACCESS_FINE_LOCATION"
       ]
     },
     "plugins": [
@@ -61,7 +61,7 @@
         "expo-notifications",
         {
           "icon": "./assets/NoticatonBar.png",
-          "color": "#7C3AED"
+          "color": "#0F5A50"
         }
       ],
       [

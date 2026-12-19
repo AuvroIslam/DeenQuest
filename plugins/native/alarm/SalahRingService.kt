@@ -217,6 +217,7 @@ class SalahRingService : Service() {
             .setContentTitle(SalahReminderStore.alarmTitle(this, name))
             .setContentText(body)
             .setSmallIcon(R.drawable.notification_icon)
+            .setColor(0xFF0F5A50.toInt()) // verdigris, src/theme.ts
             .setContentIntent(fullScreenPending)
             // Android 14+ lets a person swipe even an ongoing notification away.
             // That is a person acting on the alarm, so it counts as a dismiss.

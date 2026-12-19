@@ -103,7 +103,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const toggleTheme = useCallback(() => {
     setIsDark((prev) => {
       const next = !prev;
-      AsyncStorage.setItem(THEME_KEY, next ? 'dark' : 'light').catch(() => {});
+      // The native alarm screen reads the theme from the labels sent with the
+      // schedule, so re-send once the choice is stored.
+      AsyncStorage.setItem(THEME_KEY, next ? 'dark' : 'light')
+        .then(() => syncSalahReminders())
+        .catch(() => {});
       if (uid) updateUserPreferences(uid, { preferredTheme: next ? 'dark' : 'light' }).catch(() => {});
       return next;
     });

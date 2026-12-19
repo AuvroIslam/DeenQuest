@@ -11,15 +11,39 @@ import { useAuth } from './AuthContext';
 
 export type PurchaseResult = 'purchased' | 'cancelled' | 'failed' | 'unavailable';
 
+export interface OwnedPlan {
+  plan: 'weekly' | 'monthly' | 'lifetime';
+  /** Next renewal (or end) date; null for Lifetime. */
+  expiresAt: Date | null;
+  willRenew: boolean;
+  inTrial: boolean;
+}
+
+function ownedFrom(info: CustomerInfo | null): OwnedPlan | null {
+  const e = info?.entitlements.active[PREMIUM_ENTITLEMENT];
+  if (!e) return null;
+  const id = e.productIdentifier;
+  const plan = id.includes('lifetime') ? 'lifetime' : id.includes('weekly') ? 'weekly' : 'monthly';
+  return {
+    plan,
+    expiresAt: e.expirationDate ? new Date(e.expirationDate) : null,
+    willRenew: e.willRenew,
+    inTrial: e.periodType === 'TRIAL',
+  };
+}
+
 interface PremiumValue {
-  /** True when the reader owns Premium (monthly or lifetime). */
+  /** True when the reader owns Premium (weekly, monthly or lifetime). */
   isPremium: boolean;
   /** False until the store and RevenueCat have answered. */
   ready: boolean;
   /** Purchases are switched on (a RevenueCat key is set and this is Android). */
   available: boolean;
+  weekly: PurchasesPackage | null;
   monthly: PurchasesPackage | null;
   lifetime: PurchasesPackage | null;
+  /** What the reader owns, for the Profile subscription card. */
+  owned: OwnedPlan | null;
   purchase: (pkg: PurchasesPackage) => Promise<PurchaseResult>;
   restore: () => Promise<boolean>;
 }
@@ -28,8 +52,10 @@ const PremiumContext = createContext<PremiumValue>({
   isPremium: false,
   ready: false,
   available: false,
+  weekly: null,
   monthly: null,
   lifetime: null,
+  owned: null,
   purchase: async () => 'unavailable',
   restore: async () => false,
 });
@@ -111,8 +137,10 @@ export function PremiumProvider({ children }: { children: React.ReactNode }) {
       isPremium: hasPremium(info),
       ready,
       available: AVAILABLE,
+      weekly: packages.find((p) => p.packageType === PACKAGE_TYPE.WEEKLY) ?? null,
       monthly: packages.find((p) => p.packageType === PACKAGE_TYPE.MONTHLY) ?? null,
       lifetime: packages.find((p) => p.packageType === PACKAGE_TYPE.LIFETIME) ?? null,
+      owned: ownedFrom(info),
       purchase,
       restore,
     }),

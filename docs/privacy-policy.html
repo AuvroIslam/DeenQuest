@@ -6,13 +6,13 @@
 <title>DeenQuest — Privacy Policy</title>
 <style>
   :root {
-    --bg: #ffffff; --text: #1a1a2e; --sub: #444458; --muted: #6b6b80;
-    --primary: #7C3AED; --border: #e6e6f0; --card: #faf9ff;
+    --bg: #E9E7E0; --text: #141D1B; --sub: #38433F; --muted: #69716D;
+    --primary: #0F5A50; --border: #CDC9BE; --card: #F5F4EF;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0f1020; --text: #f2f2f7; --sub: #c9c9d6; --muted: #9a9ab0;
-      --primary: #a78bfa; --border: #2a2a44; --card: #171830;
+      --bg: #0B1413; --text: #ECEAE4; --sub: #C3C7C1; --muted: #99A39E;
+      --primary: #CFA14A; --border: #2C4740; --card: #15231F;
     }
   }
   * { box-sizing: border-box; }
@@ -40,10 +40,10 @@
 <body>
 <main>
   <h1>DeenQuest — Privacy Policy</h1>
-  <p class="updated">Last updated 23 August 2026</p>
+  <p class="updated">Last updated 19 December 2026</p>
 
   <h2>The short version</h2>
-  <p>DeenQuest keeps your Quran reading progress and your account, and nothing else.
+  <p>DeenQuest keeps your Quran reading progress, your account, and whether you bought Premium, and nothing else.
      There are no ads, no analytics, no trackers, and nothing is sold or shared for marketing.</p>
 
   <h2>What we store about you</h2>
@@ -54,7 +54,7 @@
   <p>This is held in Google Firebase (Authentication and Cloud Firestore) under your account.</p>
 
   <h2>Your location</h2>
-  <p>Prayer times depend on where you are. If you allow it, DeenQuest reads your device location —
+  <p>Prayer times depend on where you are. If you allow it, DeenQuest reads your approximate device location (city level, never your precise position) —
      or you can search for a city instead and never grant the permission.</p>
   <p>If you chose “Use my location”, DeenQuest checks it again while the app is open, so your
      prayer times and alarms follow you when you travel to another city. It never reads your
@@ -62,9 +62,21 @@
   <p>Your coordinates stay on your phone. They are sent to the Aladhan prayer-time service to
      calculate your times, and they are never attached to your account or stored on our side.</p>
 
+  <h2>Premium purchases</h2>
+  <p>Scrolling the Feed is free. Reading a full story needs DeenQuest Premium, sold as a weekly or monthly
+     subscription (with a free trial the first time you subscribe) or a one-time lifetime purchase.</p>
+  <p>Google Play takes the payment. We never see your card or payment details. RevenueCat, a
+     subscription service, checks the receipt from Google Play and tells the app whether your account
+     has Premium. It receives your DeenQuest account ID and your purchase history (which product, when,
+     and whether it is active), and nothing else.</p>
+  <p>You can cancel a subscription at any time in the Google Play Store under
+     Payments &amp; subscriptions.</p>
+
   <h2>Services DeenQuest talks to</h2>
   <ul>
     <li><strong>Google Firebase</strong> — your account and progress.</li>
+    <li><strong>Google Play Billing</strong> and <strong>RevenueCat</strong> (revenuecat.com) — Premium purchases.</li>
+    <li><strong>GitHub Pages</strong> (github.io) — the stories and pictures in the Feed.</li>
     <li><strong>Aladhan</strong> (aladhan.com) — prayer times for your coordinates.</li>
     <li><strong>AlQuran Cloud</strong> (alquran.cloud) — Quran text, translation, and transliteration.</li>
     <li><strong>EveryAyah</strong> (everyayah.com) — recitation audio.</li>
@@ -73,8 +85,8 @@
      which they handle under their own policies.</p>
 
   <h2>On your device only</h2>
-  <p>Your prayer location and settings, cached prayer times, theme, recitation speed, and the alarms
-     you set are stored on the phone itself. Uninstalling DeenQuest removes them.</p>
+  <p>Your prayer location and settings, cached prayer times, theme, language, recitation speed, the alarms
+     you set, and the stories you liked, saved, or already saw in the Feed are stored on the phone itself. Uninstalling DeenQuest removes them.</p>
 
   <h2 id="delete">Deleting your account</h2>
   <div class="card">
@@ -85,7 +97,10 @@
        <a href="https://forms.gle/XXZd6pvTAGtiYUtW7">account deletion request form</a>, or write to
        <a href="mailto:contact@logarithmstudio.com">contact@logarithmstudio.com</a> from the address
        you signed up with. The account and all data above are deleted within 30 days.</p>
-    <p>Nothing is kept after deletion. There is no backup copy and no retention period.</p>
+    <p>Nothing is kept on our side after deletion. There is no backup copy and no retention period.
+       Google Play and RevenueCat keep their record of any purchase under their own policies, as
+       payment records must be kept. Deleting your account does not cancel a subscription; cancel it
+       in the Play Store first.</p>
   </div>
 
   <h2>Children</h2>

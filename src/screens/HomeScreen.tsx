@@ -7,6 +7,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArchCard } from '../components/ArchCard';
 import { Icon } from '../components/Icon';
+import { UpgradeBanner } from '../components/UpgradeBanner';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { formatLeft } from '../lib/i18n';
@@ -127,6 +128,8 @@ export default function HomeScreen() {
           </Text>
           <Text style={styles.title}>{t('tab.today')}</Text>
         </View>
+
+        <UpgradeBanner />
 
         {/* The prayer niche. Inside a window the deadline leads; between
             windows the next prayer does. */}

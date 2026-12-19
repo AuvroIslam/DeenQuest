@@ -150,6 +150,7 @@ object SalahNotifier {
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setSmallIcon(R.drawable.notification_icon)
+            .setColor(0xFF0F5A50.toInt()) // verdigris, src/theme.ts
             .setContentIntent(contentIntent)
             .setAutoCancel(!insistent)
             .setCategory(if (insistent) Notification.CATEGORY_ALARM else Notification.CATEGORY_REMINDER)

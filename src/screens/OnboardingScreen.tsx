@@ -5,7 +5,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
-import { ArrowLeft, Check, MapPin, Search } from 'lucide-react-native';
+import { ArrowLeft, Bell, Check, MapPin, Search } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo, ActivityIndicator, Animated, Easing, Image, Pressable,
@@ -14,6 +14,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArchCard } from '../components/ArchCard';
 import { Icon, type IconName } from '../components/Icon';
+import { Paywall, planPricing } from '../components/Paywall';
+import { usePremium } from '../context/PremiumContext';
 import { useTheme } from '../context/ThemeContext';
 import { triggerHaptic } from '../lib/haptics';
 import { LANGUAGES, type StringKey } from '../lib/i18n';
@@ -29,6 +31,7 @@ export const PENDING_PLAN_KEY = '@deenquest/pending_plan';
 const GOALS_KEY = '@deenquest/goals';
 
 const PRAY_ICON = require('../../assets/salah.png');
+const APP_ICON = require('../../assets/icon.png');
 
 const INTRO: { title: StringKey; sub: StringKey; icon: IconName | 'pray' }[] = [
   { title: 'ob.s1Title', sub: 'ob.s1Sub', icon: 'quran' },
@@ -50,9 +53,21 @@ const PLANS: { minutes: TimePerDay; ayahs: number; time: StringKey }[] = [
   { minutes: 15, ayahs: 30, time: 'ob.time15' },
 ];
 
-type Step = 'intro' | 'setup' | 'lang' | 'goals' | 'minutes' | 'location' | 'notif' | 'preparing' | 'plan';
+type Step =
+  | 'intro' | 'setup' | 'lang' | 'goals' | 'minutes' | 'phone' | 'location' | 'notif'
+  | 'news' | 'bad' | 'good' | 'preparing' | 'plan' | 'trial' | 'remind' | 'paywall';
 // The steps that count towards the progress bar.
-const QUESTIONS: Step[] = ['lang', 'goals', 'minutes', 'location', 'notif'];
+const QUESTIONS: Step[] = ['lang', 'goals', 'minutes', 'phone', 'location', 'notif'];
+
+/** Hours a day on the phone, by answer. The middle of each range. */
+const PHONE: { hours: number; label: StringKey }[] = [
+  { hours: 1.5, label: 'ob.phone1' },
+  { hours: 3, label: 'ob.phone2' },
+  { hours: 5, label: 'ob.phone3' },
+  { hours: 7, label: 'ob.phone4' },
+];
+/** Ayahs in the Quran — the plan's ayahs a day turn this into months. */
+const QURAN_AYAHS = 6236;
 
 export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
   const { colors, hapticsEnabled, t, lang, setLang } = useTheme();
@@ -62,7 +77,17 @@ export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
   const [history, setHistory] = useState<Step[]>([]);
   const [goals, setGoals] = useState<string[]>([]);
   const [plan, setPlan] = useState<TimePerDay>(10);
+  const [phoneHours, setPhoneHours] = useState<number | null>(null);
   const [placeSet, setPlaceSet] = useState<string | null>(null);
+
+  // Premium is offered at the end of setup only when it can actually be bought,
+  // and the trial screens only when Play says this person can still get one.
+  const { available, isPremium, weekly } = usePremium();
+  const offerPremium = available && !isPremium;
+  const trialDays = planPricing(weekly, '').trialDays;
+  const ayahsPerDay = PLANS.find((p) => p.minutes === plan)!.ayahs;
+  const yearDays = Math.round(((phoneHours ?? 3) * 365) / 24);
+  const quranMonths = Math.max(1, Math.round(QURAN_AYAHS / ayahsPerDay / 30));
   const [reduceMotion, setReduceMotion] = useState(false);
 
   // One crossfade per step change: fade out, swap, fade and lift in.
@@ -161,6 +186,69 @@ export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
           <MinutesStep styles={styles} plan={plan} setPlan={setPlan} hapticsEnabled={hapticsEnabled} />
         )}
 
+        {step === 'phone' && (
+          <Question styles={styles} title={t('ob.phoneQ')} sub={t('ob.phoneSub')}>
+            {PHONE.map((p) => (
+              <OptionPill
+                key={p.hours}
+                styles={styles}
+                colors={colors}
+                label={t(p.label)}
+                selected={phoneHours === p.hours}
+                onPress={() => setPhoneHours(p.hours)}
+              />
+            ))}
+          </Question>
+        )}
+
+        {step === 'news' && (
+          <View style={styles.center}>
+            <Text style={styles.newsTitle}>{t('ob.newsTitle')}</Text>
+          </View>
+        )}
+
+        {/* The two numbers are worked out from the answers, nothing invented. */}
+        {step === 'bad' && (
+          <View style={styles.center}>
+            <Text style={styles.lead}>{t('ob.badLead')}</Text>
+            <Text style={[styles.bigNumber, { color: colors.textSub }]}>{t('ob.days', { n: yearDays })}</Text>
+            <Text style={styles.lead}>{t('ob.badTail')}</Text>
+            <Text style={styles.footnote}>{t('ob.badNote')}</Text>
+          </View>
+        )}
+
+        {step === 'good' && (
+          <View style={styles.center}>
+            <Text style={styles.lead}>{t('ob.goodLead', { n: plan })}</Text>
+            <Text style={[styles.bigNumber, { color: colors.primary }]}>{t('ob.goodBig')}</Text>
+            <Text style={styles.lead}>{t('ob.goodTail', { m: quranMonths })}</Text>
+            <Text style={styles.footnote}>{t('ob.goodNote', { a: ayahsPerDay })}</Text>
+          </View>
+        )}
+
+        {step === 'trial' && (
+          <View style={styles.center}>
+            <Text style={styles.newsTitle}>
+              {t('ob.trialA')}{'\n'}
+              <Text style={{ color: colors.primary }}>{t('ob.trialB', { n: trialDays })}</Text>{'\n'}
+              {t('ob.trialC')}
+            </Text>
+          </View>
+        )}
+
+        {step === 'remind' && (
+          <View style={styles.center}>
+            <View style={styles.bell}>
+              <Bell size={44} color={colors.gold} fill={colors.gold} />
+            </View>
+            <Text style={styles.newsTitle}>
+              {t('ob.remindA')}{'\n'}
+              <Text style={{ color: colors.primary }}>{t('ob.remindB')}</Text>{'\n'}
+              {t('ob.remindC')}
+            </Text>
+          </View>
+        )}
+
         {step === 'location' && (
           <LocationStep
             styles={styles}
@@ -169,7 +257,7 @@ export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
           />
         )}
 
-        {step === 'notif' && <NotifStep styles={styles} colors={colors} onDone={() => go('preparing')} />}
+        {step === 'notif' && <NotifStep styles={styles} colors={colors} onDone={() => go('news')} />}
 
         {step === 'preparing' && <Preparing styles={styles} onDone={() => go('plan')} reduceMotion={reduceMotion} />}
 
@@ -187,6 +275,9 @@ export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
         )}
       </Animated.View>
 
+      {/* Skip and a purchase both finish setup; the paywall never traps anyone. */}
+      <Paywall visible={step === 'paywall'} variant="onboarding" onClose={finish} onUnlocked={finish} />
+
       {/* One primary action per step, always in the same place. */}
       <View style={styles.footer}>
         {step === 'intro' && <PrimaryButton styles={styles} label={t('ob.start')} onPress={() => go('setup')} />}
@@ -194,8 +285,22 @@ export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
         {step === 'goals' && (
           <PrimaryButton styles={styles} label={t('ob.continue')} disabled={goals.length === 0} onPress={() => go('minutes')} />
         )}
-        {step === 'minutes' && <PrimaryButton styles={styles} label={t('ob.continue')} onPress={() => go('location')} />}
-        {step === 'plan' && <PrimaryButton styles={styles} label={t('ob.savePlan')} onPress={finish} />}
+        {step === 'minutes' && <PrimaryButton styles={styles} label={t('ob.continue')} onPress={() => go('phone')} />}
+        {step === 'phone' && (
+          <PrimaryButton styles={styles} label={t('ob.continue')} disabled={phoneHours === null} onPress={() => go('location')} />
+        )}
+        {step === 'news' && <PrimaryButton styles={styles} label={t('ob.continue')} onPress={() => go('bad')} />}
+        {step === 'bad' && <PrimaryButton styles={styles} label={t('ob.continue')} onPress={() => go('good')} />}
+        {step === 'good' && <PrimaryButton styles={styles} label={t('ob.goodCta')} onPress={() => go('preparing')} />}
+        {step === 'trial' && <PrimaryButton styles={styles} label={t('ob.continue')} onPress={() => go('remind')} />}
+        {step === 'remind' && <PrimaryButton styles={styles} label={t('ob.continue')} onPress={() => go('paywall')} />}
+        {step === 'plan' && (
+          <PrimaryButton
+            styles={styles}
+            label={t('ob.savePlan')}
+            onPress={() => (offerPremium ? go(trialDays > 0 ? 'trial' : 'paywall') : finish())}
+          />
+        )}
       </View>
     </SafeAreaView>
   );
@@ -399,9 +504,8 @@ function NotifStep({ styles, colors, onDone }: { styles: S; colors: AppColors; o
     <View style={styles.question}>
       {/* What the user is agreeing to, shown before Android asks. */}
       <View style={styles.mockNotif}>
-        <View style={styles.mockIcon}>
-          <Image source={PRAY_ICON} style={styles.mockIconImg} resizeMode="contain" />
-        </View>
+        {/* The real app icon, as Android shows it on the notification. */}
+        <Image source={APP_ICON} style={styles.mockIcon} resizeMode="cover" />
         <View style={{ flex: 1 }}>
           <Text style={styles.mockApp}>DeenQuest</Text>
           <Text style={styles.mockTitle}>{pn('Asr')}</Text>
@@ -570,11 +674,18 @@ function makeStyles(colors: AppColors, lang: string) {
       flexDirection: 'row', gap: 12, padding: 16, borderRadius: RADIUS.lg,
       backgroundColor: colors.surface, marginBottom: 20, marginTop: 8,
     },
-    mockIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-    mockIconImg: { width: 26, height: 26, tintColor: colors.onPrimary },
+    mockIcon: { width: 40, height: 40, borderRadius: 12 },
     mockApp: { fontFamily: f.semi, fontSize: 12, color: colors.textMuted },
     mockTitle: { fontFamily: f.bold, fontSize: 16, color: colors.text },
     mockBody: { fontFamily: f.body, fontSize: 14, color: colors.textSub, marginTop: 1 },
+
+    newsTitle: {
+      fontFamily: f.display, fontSize: 32, lineHeight: 40, color: colors.text,
+      textAlign: 'center', letterSpacing: -0.3,
+    },
+    bigNumber: { fontFamily: f.display, fontSize: 52, lineHeight: 60, textAlign: 'center', marginVertical: 4 },
+    footnote: { fontFamily: f.body, fontSize: 13, lineHeight: 18, color: colors.textMuted, textAlign: 'center', marginTop: 28 },
+    bell: { width: 88, height: 88, borderRadius: 44, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
 
     preparing: { fontFamily: f.semi, fontSize: 17, color: colors.text, marginBottom: 14 },
     prepTrack: { height: 6, borderRadius: 3, backgroundColor: colors.raised, overflow: 'hidden' },

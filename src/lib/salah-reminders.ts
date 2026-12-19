@@ -7,6 +7,7 @@
 // *schedule* spans weeks (that is what makes reminders survive offline and a
 // long spell without opening the app), while only ever ONE alarm is armed.
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NativeModules, Platform } from 'react-native';
 import {
   ALARM_TARGETS,
@@ -119,7 +120,7 @@ export const ADHAN_BODY = alarmBodies('en');
  * The words native draws on the alarm screen and notifications. Native has no
  * i18n of its own, so without this a Bangla user is woken in English.
  */
-export function alarmLabels(lang: Lang) {
+export function alarmLabels(lang: Lang, theme: 'light' | 'dark' = 'light') {
   const names = {} as Record<AlarmTarget, string>;
   for (const name of ALARM_TARGETS) names[name] = prayerName(lang, name);
   return {
@@ -127,7 +128,16 @@ export function alarmLabels(lang: Lang) {
     title: translate(lang, 'alarm.title'),
     dismiss: translate(lang, 'alarm.dismiss'),
     hint: translate(lang, 'alarm.hint'),
+    // The full-screen alarm follows the app's light/dark choice.
+    theme,
   };
+}
+
+/** Same key ThemeContext stores the choice under; light is the app default. */
+const THEME_KEY = '@deenquest/theme';
+async function loadTheme(): Promise<'light' | 'dark'> {
+  const v = await AsyncStorage.getItem(THEME_KEY).catch(() => null);
+  return v === 'dark' ? 'dark' : 'light';
 }
 
 /** Native reminders exist on Android only; iOS keeps the expo-notifications path. */
@@ -458,11 +468,12 @@ export async function syncSalahReminders(
   }
 
   const lang = await loadLanguage();
+  const theme = await loadTheme();
   try {
     return await SalahAlarmModule!.setSalahSchedule(
       JSON.stringify(instants),
       JSON.stringify(alarmBodies(lang)),
-      JSON.stringify(alarmLabels(lang)),
+      JSON.stringify(alarmLabels(lang, theme)),
     );
   } catch {
     return null;

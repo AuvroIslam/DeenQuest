@@ -8,6 +8,7 @@ import { ActivityIndicator, AppState, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { PremiumProvider } from './src/context/PremiumContext';
+import { LaunchOffer } from './src/components/LaunchOffer';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import { followDeviceLocation } from './src/lib/location';
 import { syncPrayerData } from './src/lib/prayer-sync';
@@ -95,6 +96,7 @@ function RootNavigator() {
   return (
     <NavigationContainer ref={navigationRef} theme={NAV_THEME}>
       <AppNavigator />
+      <LaunchOffer />
     </NavigationContainer>
   );
 }

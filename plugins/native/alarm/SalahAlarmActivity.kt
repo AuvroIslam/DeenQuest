@@ -6,8 +6,6 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.InsetDrawable
-import android.graphics.drawable.LayerDrawable
 import android.os.Build
 import android.os.Bundle
 import android.text.format.DateFormat
@@ -30,8 +28,9 @@ import java.util.Date
  * android/ tree by a config plugin, and one self-contained file is far less to
  * go wrong than a file plus a set of resource entries.
  *
- * Colours and the button's 4dp "depth" edge mirror src/theme.ts so the alarm
- * looks like the rest of DeenQuest rather than a bare system screen.
+ * Colours mirror src/theme.ts (verdigris & brass on stone) and follow the
+ * app's light/dark choice, so the alarm looks like the rest of DeenQuest
+ * rather than a bare system screen.
  *
  * Dismiss stops the service, which is what actually silences the alarm — this
  * screen only sends the command.
@@ -61,16 +60,37 @@ class SalahAlarmActivity : Activity() {
             current = null
         }
 
-        // Mirrors DARK_COLORS in src/theme.ts.
-        const val BG = "#0F0A1E"
-        const val SURFACE = "#1E1060"      // primaryBg
-        const val PRIMARY = "#7C3AED"
-        const val PRIMARY_DARK = "#5B21B6" // DEPTH.button border
-        const val PRIMARY_LIGHT = "#A78BFA"
-        const val TEXT = "#F0EEFF"
-        const val TEXT_SUB = "#B8B0F0"
-        const val TEXT_MUTED = "#6B64A8"
     }
+
+    /**
+     * Mirrors DARK_COLORS / LIGHT_COLORS in src/theme.ts. JS sends the app's
+     * theme choice with the alarm labels; a missing value means dark, which is
+     * also the kinder screen to be woken by.
+     */
+    private class Palette(
+        val bg: String,
+        val tile: String,      // the stone well the Kaaba sits in
+        val tileEdge: String,
+        val text: String,
+        val textSub: String,
+        val textMuted: String,
+        val accent: String,    // the clock and the button
+        val onAccent: String,
+    )
+
+    private val dark = Palette(
+        bg = "#0B1413", tile = "#E9E7E0", tileEdge = "#2C4740",
+        text = "#ECEAE4", textSub = "#C3C7C1", textMuted = "#99A39E",
+        accent = "#CFA14A", onAccent = "#0B1413",
+    )
+    private val light = Palette(
+        bg = "#E9E7E0", tile = "#F5F4EF", tileEdge = "#CDC9BE",
+        text = "#141D1B", textSub = "#38433F", textMuted = "#69716D",
+        accent = "#0F5A50", onAccent = "#F5F4EF",
+    )
+
+    private val palette: Palette
+        get() = if (SalahReminderStore.label(this, "theme", "dark") == "light") light else dark
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -138,8 +158,14 @@ class SalahAlarmActivity : Activity() {
         }
         // Keep the display up while it rings, as an alarm should.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        window.statusBarColor = Color.parseColor(BG)
-        window.navigationBarColor = Color.parseColor(BG)
+        window.statusBarColor = Color.parseColor(palette.bg)
+        window.navigationBarColor = Color.parseColor(palette.bg)
+        // Dark system-bar icons on the light (stone) screen.
+        if (palette === light && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility =
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
     }
 
     private fun dp(value: Int): Int = TypedValue.applyDimension(
@@ -165,84 +191,72 @@ class SalahAlarmActivity : Activity() {
     }
 
     private fun buildUi(name: String, body: String, timeMs: Long): View {
+        val p = palette
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor(BG))
+            setBackgroundColor(Color.parseColor(p.bg))
             setPadding(dp(32), dp(56), dp(32), dp(56))
         }
 
-        root.addView(logoBadge())
-        root.addView(text("DEENQUEST", 11f, TEXT_MUTED, topMargin = 28))
+        root.addView(logoTile(p))
+        root.addView(text("DeenQuest", 13f, p.textMuted, bold = true, topMargin = 24))
         // Localised ("ফজর" in Bangla): JS hands the labels down with the schedule.
         val shown = SalahReminderStore.displayName(this, name)
         // Long names (Tahajjud, তাহাজ্জুদ) step down a size rather than wrap.
-        root.addView(text(shown, if (shown.length > 7) 38f else 46f, TEXT, bold = true, topMargin = 10))
+        root.addView(text(shown, if (shown.length > 7) 40f else 50f, p.text, bold = true, topMargin = 8))
 
         if (timeMs > 0L) {
             val clock = DateFormat.getTimeFormat(this).format(Date(timeMs))
-            root.addView(text(clock, 20f, PRIMARY_LIGHT, topMargin = 2))
+            root.addView(text(clock, 22f, p.accent, bold = true, topMargin = 2))
         }
 
-        root.addView(text(body, 15f, TEXT_SUB, topMargin = 18).apply {
+        root.addView(text(body, 16f, p.textSub, topMargin = 18).apply {
             setPadding(dp(8), 0, dp(8), 0)
             setLineSpacing(dp(4).toFloat(), 1f)
         })
 
-        root.addView(dismissButton())
-        root.addView(text(SalahReminderStore.label(this, "hint", "Alarm stops when you dismiss"), 11.5f, TEXT_MUTED, topMargin = 16))
+        root.addView(dismissButton(p))
+        root.addView(text(SalahReminderStore.label(this, "hint", "Alarm stops when you dismiss"), 12.5f, p.textMuted, topMargin = 16))
 
         return root
     }
 
-    /** The notification mark in a soft circular well, echoing the app's icon wells. */
-    private fun logoBadge(): View {
-        val size = dp(124)
-        val badge = ImageView(this).apply {
-            setImageResource(R.drawable.notification_icon)
-            setColorFilter(Color.parseColor(PRIMARY_LIGHT))
-            // Tight padding: the mark should read as the subject of the circle,
-            // not float in the middle of it.
-            val pad = dp(14)
-            setPadding(pad, pad, pad, pad)
+    /**
+     * The app icon itself: the Kaaba on its stone tile, so the screen is
+     * recognisably DeenQuest at a glance, half asleep.
+     */
+    private fun logoTile(p: Palette): View {
+        val size = dp(112)
+        return ImageView(this).apply {
+            // The adaptive-icon foreground keeps the mark inside the 66% safe
+            // zone, which is exactly the breathing room a round tile needs.
+            setImageResource(R.mipmap.ic_launcher_foreground)
             scaleType = ImageView.ScaleType.FIT_CENTER
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor(SURFACE))
-                setStroke(dp(1), Color.parseColor(PRIMARY_DARK))
+                setColor(Color.parseColor(p.tile))
+                setStroke(dp(1), Color.parseColor(p.tileEdge))
             }
             layoutParams = LinearLayout.LayoutParams(size, size)
         }
-        return badge
     }
 
-    /**
-     * The app's signature button: a pill with a darker 4dp lower edge, matching
-     * DEPTH.button in the theme.
-     */
-    private fun dismissButton(): View {
-        val radius = dp(999).toFloat()
-        val shadow = GradientDrawable().apply {
-            cornerRadius = radius
-            setColor(Color.parseColor(PRIMARY_DARK))
-        }
-        val face = InsetDrawable(
-            GradientDrawable().apply {
-                cornerRadius = radius
-                setColor(Color.parseColor(PRIMARY))
-            },
-            0, 0, 0, dp(4)
-        )
-
+    /** A flat pill in the accent colour, like the app's main buttons. */
+    private fun dismissButton(p: Palette): View {
         return TextView(this).apply {
             text = SalahReminderStore.label(this@SalahAlarmActivity, "dismiss", "Dismiss")
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            setTextColor(Color.parseColor(p.onAccent))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
             isAllCaps = false
-            background = LayerDrawable(arrayOf(shadow, face))
-            setPadding(dp(56), dp(18), dp(56), dp(20))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(999).toFloat()
+                setColor(Color.parseColor(p.accent))
+            }
+            minWidth = dp(220)
+            setPadding(dp(56), dp(18), dp(56), dp(18))
             isClickable = true
             isFocusable = true
             layoutParams = LinearLayout.LayoutParams(

@@ -7,10 +7,18 @@
 // Until the key is filled in, the paywall shows the plans but purchases are
 // switched off, and full stories stay locked.
 
-export const REVENUECAT_ANDROID_KEY = '';
+export const REVENUECAT_ANDROID_KEY = 'goog_yaDSHfcGRtFGqMNdyuTjKgSKHdm';
 
 /** The RevenueCat entitlement both products unlock. */
 export const PREMIUM_ENTITLEMENT = 'premium';
 
-/** Shown on the paywall until real store prices load. */
-export const FALLBACK_PRICES = { monthly: '$2.00', lifetime: '$10.00' };
+/** Shown on the paywall until real store prices load (Play's US prices). */
+export const FALLBACK_PRICES = { weekly: '$0.69', monthly: '$1.99', lifetime: '$9.99' };
+
+/**
+ * Play products, for setting up RevenueCat:
+ *   subscription `premium` — base plans `weekly` and `monthly`, each with a
+ *     3-day free trial offer for people who never had `premium`
+ *   one-time product `premium_lifetime` (purchase option `lifetime`)
+ * Offering `default`: $rc_weekly, $rc_monthly, $rc_lifetime → entitlement `premium`.
+ */

@@ -14,11 +14,27 @@
       },
       "oauth_client": [
         {
+          "client_id": "912969629076-873ip3tq5q6fnjl7ijsbci9chtihsmcv.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.deenquest.mobile",
+            "certificate_hash": "90859125da5622764a781e7ec5c7ac80afb9b721"
+          }
+        },
+        {
           "client_id": "912969629076-i4v1cr1b6t1r8em58np56kmiu49tta7f.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.deenquest.mobile",
             "certificate_hash": "c4d83efb3f7e71222bba771d1c453da7134ccb67"
+          }
+        },
+        {
+          "client_id": "912969629076-magm48idngt3munp6q4bsbg1lblgh66u.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.deenquest.mobile",
+            "certificate_hash": "20696005924eaea05c1a74162f2bb9aab96f0d4a"
           }
         },
         {

@@ -273,6 +273,9 @@ export default function ProfileScreen() {
               <StatChip value={earnedBadges.length} label={t('pr.badges')} icon={<Medal size={18} color={colors.primary} />} styles={styles} />
             </View>
 
+            {/* Your subscription — near the top, as in Upscroll's settings. */}
+            <PremiumCard />
+
             {/* Daily plan */}
             <View style={styles.planSection}>
               <View style={styles.planCard}>
@@ -393,9 +396,6 @@ export default function ProfileScreen() {
                 })}
               </View>
             </View>
-
-            {/* Premium */}
-            <PremiumCard />
 
             {/* Saved Feed stories */}
             <SavedStories
