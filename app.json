@@ -2,7 +2,7 @@
   "expo": {
     "name": "DeenQuest",
     "slug": "deenquest-mobile",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "orientation": "portrait",
     "scheme": "deenquest",
     "icon": "./assets/icon.png",
@@ -33,7 +33,7 @@
         "android.permission.SCHEDULE_EXACT_ALARM"
       ],
       "googleServicesFile": "./google-services.json",
-      "versionCode": 5,
+      "versionCode": 6,
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",

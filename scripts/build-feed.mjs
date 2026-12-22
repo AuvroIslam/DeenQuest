@@ -33,6 +33,8 @@ function translationsFor(id, paragraphs) {
     const tr = JSON.parse(fs.readFileSync(file, 'utf8'));
     // A translation that lost or gained paragraphs is skipped, not shown half-right.
     if (!tr.title || !tr.micro || !Array.isArray(tr.body) || tr.body.length !== paragraphs) continue;
+    // The English was rewritten after this translation was made; show English instead.
+    if (tr.model === 'stale-en-changed') continue;
     out[lang] = { title: tr.title, micro: tr.micro, body: tr.body, lesson: tr.lesson ?? '' };
   }
   return out;

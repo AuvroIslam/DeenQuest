@@ -597,7 +597,7 @@ function SettingsSheet({
                 <ChevronRight size={16} color={colors.textMuted} />
               </Pressable>
             )}
-            <View style={{ height: 24 }} />
+            <View style={{ height: 12 }} />
           </ScrollView>
         </SlideUp>
       </Pressable>
@@ -717,7 +717,7 @@ function makeStyles(colors: AppColors, lang: string) {
     sheet: {
       backgroundColor: colors.surface, borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl,
       // paddingBottom is applied at the call site, from the safe-area inset.
-      paddingHorizontal: 20, paddingTop: 20, maxHeight: '85%',
+      paddingHorizontal: 20, paddingTop: 20, maxHeight: '94%',
     },
     sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
     sheetTitle: { fontFamily: f.display, color: colors.text, fontSize: 24 },

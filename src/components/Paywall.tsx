@@ -21,7 +21,6 @@ import { useTheme } from '../context/ThemeContext';
 import { FEED_IMAGES } from '../data/feed/images';
 import starterStories from '../data/feed/stories.json';
 import { imageFor, textFor, type FeedStory } from '../lib/feed';
-import type { StringKey } from '../lib/i18n';
 import { PRIVACY_POLICY_URL } from '../lib/legal';
 import { FALLBACK_PRICES } from '../lib/premium-config';
 import { scheduleTrialReminder } from '../lib/trial-reminder';
@@ -62,15 +61,11 @@ const COLLAGE = Object.values(FEED_IMAGES).slice(0, 5);
 // The bundled starter stories, shown as cards on the onboarding/lifetime
 // paywalls — the stories Premium opens, not stock art.
 const STARTER = (starterStories as unknown as FeedStory[]).filter((s) => FEED_IMAGES[s.id]);
-const PILLAR_KEY: Record<string, StringKey> = {
-  quran: 'feed.pillar.quran',
-  hadith: 'feed.pillar.hadith',
-  seerah: 'feed.pillar.seerah',
-  questions: 'feed.pillar.questions',
-  why: 'feed.pillar.why',
-};
-const CARD_W = 150;
-const CARD_H = 150;
+// Cards keep the pictures' own 3:2 shape so the whole illustration shows,
+// with the title on the card below it rather than over the picture.
+const CARD_W = 186;
+const CARD_IMG_H = 124;
+const CARD_H = CARD_IMG_H + 58;
 const CARD_GAP = 10;
 
 export function Paywall({
@@ -183,7 +178,7 @@ export function Paywall({
           {variant === 'story' && !!image ? (
             <Image source={image} style={[styles.hero, { width: heroW, height: Math.round(heroW / 3) }]} resizeMode="cover" />
           ) : STARTER.length >= 4 ? (
-            <StoryCards styles={styles} lang={lang} t={t} />
+            <StoryCards styles={styles} lang={lang} />
           ) : (
             <Collage styles={styles} width={heroW} />
           )}
@@ -307,28 +302,26 @@ export function Paywall({
  * off both edges of the screen — the stories Premium opens in full. Still for
  * anyone with reduce-motion on.
  */
-function StoryCards({ styles, lang, t }: {
+function StoryCards({ styles, lang }: {
   styles: ReturnType<typeof makeStyles>;
   lang: string;
-  t: (k: StringKey) => string;
 }) {
   const half = Math.ceil(STARTER.length / 2);
   const rows = [STARTER.slice(0, half), STARTER.slice(half)];
   return (
     <View style={styles.cardsWrap}>
       {rows.map((row, r) => (
-        <DriftRow key={r} stories={row} reverse={r === 1} styles={styles} lang={lang} t={t} />
+        <DriftRow key={r} stories={row} reverse={r === 1} styles={styles} lang={lang} />
       ))}
     </View>
   );
 }
 
-function DriftRow({ stories, reverse, styles, lang, t }: {
+function DriftRow({ stories, reverse, styles, lang }: {
   stories: FeedStory[];
   reverse: boolean;
   styles: ReturnType<typeof makeStyles>;
   lang: string;
-  t: (k: StringKey) => string;
 }) {
   const span = stories.length * (CARD_W + CARD_GAP);
   const x = useRef(new Animated.Value(0)).current;
@@ -354,9 +347,8 @@ function DriftRow({ stories, reverse, styles, lang, t }: {
       <Animated.View style={{ flexDirection: 'row', gap: CARD_GAP, transform: [{ translateX }], marginLeft: reverse ? -CARD_W / 2 : 0 }}>
         {items.map((s, i) => (
           <View key={`${s.id}-${i}`} style={styles.storyCard}>
-            <Image source={imageFor(s)} style={StyleSheet.absoluteFill} resizeMode="cover" />
-            <View style={styles.storyScrim}>
-              <Text style={styles.storyPill}>{t(PILLAR_KEY[s.pillar] ?? 'feed.pillar.quran')}</Text>
+            <Image source={imageFor(s)} style={styles.storyImage} resizeMode="cover" />
+            <View style={styles.storyBody}>
               <Text style={styles.storyTitle} numberOfLines={2}>{textFor(s, lang).text.title}</Text>
             </View>
           </View>
@@ -449,16 +441,13 @@ function makeStyles(colors: AppColors, lang: string) {
     // Full-bleed: cancel the scroll view's side padding so cards run off both edges.
     cardsWrap: { marginHorizontal: -22, gap: CARD_GAP, marginBottom: 20 },
     driftRow: { height: CARD_H, overflow: 'hidden' },
-    storyCard: { width: CARD_W, height: CARD_H, borderRadius: RADIUS.lg, overflow: 'hidden', backgroundColor: colors.raised },
-    storyScrim: {
-      position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 9, paddingTop: 6, paddingBottom: 8,
-      backgroundColor: 'rgba(11,20,19,0.62)', gap: 3,
+    storyCard: {
+      width: CARD_W, height: CARD_H, borderRadius: RADIUS.lg, overflow: 'hidden',
+      backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
     },
-    storyPill: {
-      alignSelf: 'flex-start', overflow: 'hidden', fontFamily: f.bold, fontSize: 9.5, color: '#0B1413',
-      backgroundColor: '#E9E7E0', borderRadius: RADIUS.full, paddingHorizontal: 7, paddingVertical: 1,
-    },
-    storyTitle: { fontFamily: f.bold, fontSize: 12, lineHeight: 15, color: '#F5F4EF' },
+    storyImage: { width: CARD_W, height: CARD_IMG_H, backgroundColor: colors.raised },
+    storyBody: { flex: 1, justifyContent: 'center', paddingHorizontal: 11 },
+    storyTitle: { fontFamily: f.bold, fontSize: 14, lineHeight: 18, color: colors.text },
     collageTile: { borderRadius: RADIUS.lg, backgroundColor: colors.raised, borderWidth: 2, borderColor: colors.bg },
     title: { fontFamily: f.display, fontSize: 28, lineHeight: 34, color: colors.text, marginBottom: 8 },
     sub: { fontFamily: f.body, fontSize: 16, lineHeight: 23, color: colors.textSub, marginBottom: 18 },
