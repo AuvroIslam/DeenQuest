@@ -106,7 +106,7 @@ function ThemedApp() {
   // One flat page colour behind everything; screens stay transparent on top.
   return (
     <>
-      <StatusBar style={isDark ? 'light' : 'dark'} translucent backgroundColor="transparent" />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         <RootNavigator />
       </View>

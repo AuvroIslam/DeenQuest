@@ -21,7 +21,7 @@ import {
   View,
   useWindowDimensions,
   type LayoutChangeEvent,
-  type ViewToken,
+  type ListViewToken,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -44,6 +44,79 @@ const PILLAR_KEY: Record<string, StringKey> = {
 
 const PAGE_X = 16;
 const PAGE_Y = 14;
+/** Room for the "swipe up" hint under the first card. */
+const HINT_H = 30;
+/**
+ * The card is one screen tall, so its text can't grow without limit: past
+ * 1.3× system text size the actions would be pushed off the card. The full
+ * article (StoryArticle) still follows the system size uncapped.
+ */
+const CARD_FONT_CAP = 1.3;
+// Line heights and fixed parts of the card body; they mirror makeStyles below.
+const TITLE_LH = 30;
+const MICRO_LH = 25;
+const BODY_FIXED = 18 + 18 + 10 + 18 + 28; // padding, title gap, actions gap + row
+const MICRO_MAX = 6;
+const MICRO_MIN = 1;
+
+/**
+ * A Feed card sized to always fit its page. Short screens, iPhone apps on
+ * iPad, and large system text all used to push like / save / "Read full
+ * story" off the bottom of the card. The illustration keeps its full size;
+ * the micro story shows only as many lines as still fit (and on a very short
+ * page the title drops to two lines), so the action row stays on the card.
+ */
+function FeedCardBody({
+  maxH, cardW, imageH, image, title, micro, styles, st, children,
+}: {
+  maxH: number;
+  cardW: number;
+  imageH: number;
+  image: ReturnType<typeof imageFor>;
+  title: string;
+  micro: string;
+  styles: ReturnType<typeof makeStyles>;
+  st: ReturnType<typeof makeStyles>;
+  children: React.ReactNode;
+}) {
+  const { fontScale } = useWindowDimensions();
+  const fs = Math.min(Math.max(fontScale, 1), CARD_FONT_CAP);
+  // Assume the longest title until the real line count is known.
+  const [titleLines, setTitleLines] = useState(3);
+  // Height left under the full-size image for title + micro story.
+  const room = maxH - imageH - BODY_FIXED;
+  const titleMax = room >= (3 * TITLE_LH + MICRO_LH) * fs ? 3 : 2;
+  const shownTitle = Math.min(titleLines, titleMax);
+  const textRoom = room - shownTitle * TITLE_LH * fs;
+  const microLines = Math.max(MICRO_MIN, Math.min(MICRO_MAX, Math.floor(textRoom / (MICRO_LH * fs))));
+  return (
+    <View style={[styles.card, { maxHeight: maxH }]}>
+      <Image
+        source={image}
+        style={{ width: cardW, height: imageH }}
+        resizeMode="cover"
+        accessibilityIgnoresInvertColors
+      />
+      <View style={styles.cardBody}>
+        <Text
+          style={st.title}
+          numberOfLines={titleMax}
+          maxFontSizeMultiplier={CARD_FONT_CAP}
+          onTextLayout={(e) => {
+            const n = Math.min(3, e.nativeEvent.lines.length);
+            if (n > 0 && n !== titleLines) setTitleLines(n);
+          }}
+        >
+          {title}
+        </Text>
+        <Text style={st.micro} numberOfLines={microLines} maxFontSizeMultiplier={CARD_FONT_CAP}>
+          {micro}
+        </Text>
+        {children}
+      </View>
+    </View>
+  );
+}
 
 /** The last page of the Feed: everything unseen has been seen. */
 const END_ID = '__end';
@@ -82,7 +155,7 @@ export default function FeedScreen() {
   const seenCount = seenBefore?.size ?? 0;
 
   const [index, setIndex] = useState(0);
-  const onViewable = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+  const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     const first = viewableItems[0];
     if (first?.index != null) setIndex(first.index);
     const item = first?.item as FeedItem | undefined;
@@ -91,8 +164,11 @@ export default function FeedScreen() {
   useEffect(() => prefetchAround(items.filter((i): i is FeedStory => !isEnd(i)), index), [items, index]);
 
   const onLayout = (e: LayoutChangeEvent) => {
+    // Exact height, never rounded: paging snaps by the list's real height, so a
+    // rounded page height drifted a fraction of a point per card and, a few
+    // dozen cards in, left the card half off-screen with its buttons cut off.
     const { width, height } = e.nativeEvent.layout;
-    setBox({ w: Math.round(width), h: Math.round(height) });
+    setBox({ w: Math.round(width), h: height });
   };
 
   const tap = useCallback(() => {
@@ -139,66 +215,61 @@ export default function FeedScreen() {
       const st = translated ? styles : latin;
       const isLiked = liked.has(item.id);
       const isSaved = saved.has(item.id);
+      const cardMaxH = box.h - PAGE_Y * 2 - (index === 0 ? HINT_H : 0);
       return (
         <View style={[styles.page, { height: box.h }]}>
-          <View style={[styles.card, { maxHeight: box.h - PAGE_Y * 2 - (index === 0 ? 30 : 0) }]}>
-            <Image
-              source={imageFor(item)}
-              style={{ width: cardW, height: imageH }}
-              resizeMode="cover"
-              accessibilityIgnoresInvertColors
-            />
-            <View style={styles.cardBody}>
-              <Text style={styles.kicker}>{t(PILLAR_KEY[item.pillar] ?? 'feed.pillar.quran')}</Text>
-              <Text style={st.title} numberOfLines={3}>
-                {text.title}
-              </Text>
-              <Text style={st.micro} numberOfLines={6}>
-                {text.micro}
-              </Text>
-
-              <View style={styles.actions}>
-                <Pressable
-                  onPress={() => {
-                    tap();
-                    toggleLiked(item.id);
-                  }}
-                  hitSlop={10}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isLiked }}
-                >
-                  <HeartGlyph color={isLiked ? colors.danger : colors.textSub} filled={isLiked} />
-                </Pressable>
-                <Pressable
-                  onPress={() => {
-                    tap();
-                    toggleSaved(item.id);
-                  }}
-                  hitSlop={10}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('feed.save')}
-                  accessibilityState={{ selected: isSaved }}
-                >
-                  <SaveGlyph color={isSaved ? colors.primary : colors.textSub} filled={isSaved} />
-                </Pressable>
-                <Pressable onPress={() => share(item)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('feed.share')}>
-                  <ShareGlyph color={colors.textSub} />
-                </Pressable>
-                <View style={styles.flex} />
-                <Pressable
-                  onPress={() => {
-                    tap();
-                    openStory(item);
-                  }}
-                  hitSlop={10}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.readLink}>{t('feed.readFull')}</Text>
-                </Pressable>
-              </View>
-            </View>
+          <FeedCardBody
+            key={item.id}
+            maxH={cardMaxH}
+            cardW={cardW}
+            imageH={imageH}
+            image={imageFor(item)}
+            title={text.title}
+            micro={text.micro}
+            styles={styles}
+            st={st}
+          >
+          <View style={styles.actions}>
+            <Pressable
+              onPress={() => {
+                tap();
+                toggleLiked(item.id);
+              }}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isLiked }}
+            >
+              <HeartGlyph color={isLiked ? colors.danger : colors.textSub} filled={isLiked} />
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                tap();
+                toggleSaved(item.id);
+              }}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={t('feed.save')}
+              accessibilityState={{ selected: isSaved }}
+            >
+              <SaveGlyph color={isSaved ? colors.primary : colors.textSub} filled={isSaved} />
+            </Pressable>
+            <Pressable onPress={() => share(item)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('feed.share')}>
+              <ShareGlyph color={colors.textSub} />
+            </Pressable>
+            <View style={styles.flex} />
+            <Pressable
+              onPress={() => {
+                tap();
+                openStory(item);
+              }}
+              hitSlop={10}
+              accessibilityRole="button"
+            >
+              <Text style={styles.readLink} maxFontSizeMultiplier={CARD_FONT_CAP}>{t('feed.readFull')}</Text>
+            </Pressable>
           </View>
-          {index === 0 && <Text style={styles.hint}>{t('feed.swipeHint')}</Text>}
+          </FeedCardBody>
+          {index === 0 && <Text style={styles.hint} maxFontSizeMultiplier={CARD_FONT_CAP}>{t('feed.swipeHint')}</Text>}
         </View>
       );
     },
@@ -231,7 +302,9 @@ export default function FeedScreen() {
             keyExtractor={(s) => s.id}
             renderItem={renderItem}
             extraData={[liked, saved, showSeen]}
-            pagingEnabled
+            snapToInterval={box.h}
+            snapToAlignment="start"
+            disableIntervalMomentum
             decelerationRate="fast"
             showsVerticalScrollIndicator={false}
             getItemLayout={(_, i) => ({ length: box.h, offset: box.h * i, index: i })}

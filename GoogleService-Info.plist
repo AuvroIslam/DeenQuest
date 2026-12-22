@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CLIENT_ID</key>
+	<string>912969629076-2feiqg7hmqe6v2ho2ens2hccfh8dnkuf.apps.googleusercontent.com</string>
+	<key>REVERSED_CLIENT_ID</key>
+	<string>com.googleusercontent.apps.912969629076-2feiqg7hmqe6v2ho2ens2hccfh8dnkuf</string>
+	<key>ANDROID_CLIENT_ID</key>
+	<string>912969629076-873ip3tq5q6fnjl7ijsbci9chtihsmcv.apps.googleusercontent.com</string>
+	<key>API_KEY</key>
+	<string>AIzaSyD7j-4bNpZhEsdbgTxbO04hC4zJeDdE2hk</string>
+	<key>GCM_SENDER_ID</key>
+	<string>912969629076</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>com.deenquest.mobile</string>
+	<key>PROJECT_ID</key>
+	<string>deenquest-b6337</string>
+	<key>STORAGE_BUCKET</key>
+	<string>deenquest-b6337.firebasestorage.app</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:912969629076:ios:74d4923210cd930777a381</string>
+</dict>
+</plist>

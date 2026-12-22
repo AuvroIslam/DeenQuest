@@ -20,8 +20,14 @@ import {
   prayerStartTimes,
   RawTimings,
   tahajjudWindow,
+  to12h,
 } from '../services/prayer-api';
 import { Lang, loadLanguage, prayerName, translate } from './i18n';
+import {
+  ensureIosAlarmAuth, IOS_ALARM_DAYS, IOS_ALARM_MAX, iosAlarmsSupported, openIosAlarmSettings, setIosAlarms,
+  testIosAlarm,
+} from './ios-alarms';
+import { cancelIosPrayerNotifications, scheduleIosPrayerNotifications } from './ios-reminders';
 import {
   alarmCount,
   AlarmMap,
@@ -113,9 +119,6 @@ export function alarmBodies(lang: Lang): Record<AlarmTarget, string> {
   return out;
 }
 
-/** English bodies, for the iOS notification fallback. */
-export const ADHAN_BODY = alarmBodies('en');
-
 /**
  * The words native draws on the alarm screen and notifications. Native has no
  * i18n of its own, so without this a Bangla user is woken in English.
@@ -143,6 +146,16 @@ async function loadTheme(): Promise<'light' | 'dark'> {
 /** Native reminders exist on Android only; iOS keeps the expo-notifications path. */
 export function nativeRemindersAvailable(): boolean {
   return Platform.OS === 'android' && !!SalahAlarmModule;
+}
+
+/**
+ * Whether this device can ring a user-set prayer alarm. Android: the native
+ * ringer. iOS 26+: AlarmKit (ios-alarms.ts). Older iOS has no way for an app
+ * to ring, so the alarm buttons stay hidden instead of saving alarms that
+ * never ring; those users still get prayer notifications.
+ */
+export function alarmsSupported(): boolean {
+  return nativeRemindersAvailable() || iosAlarmsSupported();
 }
 
 function addDays(d: Date, n: number): Date {
@@ -436,6 +449,10 @@ export function buildInstants(
 export async function syncSalahReminders(
   settingsOverride?: PrayerSettings,
 ): Promise<ArmResult | null> {
+  if (Platform.OS === 'ios') {
+    await syncIosReminders(settingsOverride).catch(() => {});
+    return null;
+  }
   if (!nativeRemindersAvailable()) return null;
 
   const settings = settingsOverride ?? (await getPrayerSettings());
@@ -480,6 +497,60 @@ export async function syncSalahReminders(
   }
 }
 
+function hhmm(t: number): string {
+  const d = new Date(t);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/**
+ * iOS: the same calendar and the same instants as Android.
+ *   - notify → dated local notifications (ios-reminders.ts)
+ *   - ring   → AlarmKit alarms on iOS 26+ (ios-alarms.ts), armed two weeks
+ *              ahead and rebuilt on every sync
+ */
+async function syncIosReminders(settingsOverride?: PrayerSettings): Promise<void> {
+  const settings = settingsOverride ?? (await getPrayerSettings());
+  const loc = await getPrayerLocation();
+  if (!loc) {
+    await cancelIosPrayerNotifications();
+    await setIosAlarms([], '');
+    return;
+  }
+
+  const days = await ensureCalendar(loc, settings);
+  const lang = await loadLanguage();
+  const instants = buildInstants(days, settings);
+
+  // ── notifications ──
+  if (!settings.notificationsEnabled) {
+    await cancelIosPrayerNotifications();
+  } else {
+    const reminders = instants.filter((i) => i.k === 'notify');
+    // Offline with no cache: keep whatever is already scheduled rather than
+    // wiping the only reminders we have.
+    if (reminders.length > 0) {
+      const bodies = alarmBodies(lang);
+      await scheduleIosPrayerNotifications(
+        reminders,
+        (r) => `${prayerName(lang, r.n)} — ${to12h(hhmm(r.t))}`,
+        (r) => bodies[r.n],
+      );
+    }
+  }
+
+  // ── ringing alarms ──
+  if (!iosAlarmsSupported()) return;
+  const horizon = Date.now() + IOS_ALARM_DAYS * 24 * 60 * 60 * 1000;
+  const rings = instants.filter((i) => i.k === 'ring' && i.t <= horizon).slice(0, IOS_ALARM_MAX);
+  // Same offline rule: an empty calendar must not cancel alarms already armed.
+  if (rings.length === 0 && alarmCount(settings.alarms) > 0 && days.length === 0) return;
+  const labels = alarmLabels(lang);
+  await setIosAlarms(
+    rings.map((r) => ({ t: r.t, title: translate(lang, 'alarm.title', { name: labels.names[r.n] }) })),
+    labels.dismiss,
+  );
+}
+
 /** Flip the master switch. Off cancels the armed alarm immediately. */
 export async function setRemindersEnabled(enabled: boolean): Promise<ArmResult | null> {
   if (!nativeRemindersAvailable()) return null;
@@ -510,6 +581,8 @@ export async function getReminderStatus(): Promise<ReminderStatus | null> {
  * platform without the concept (iOS, pre-Android 12) reports true.
  */
 export async function canScheduleExactAlarms(): Promise<boolean> {
+  // iOS 26+: AlarmKit's own permission plays the same role (asked here once).
+  if (Platform.OS === 'ios') return iosAlarmsSupported() ? ensureIosAlarmAuth() : true;
   if (!nativeRemindersAvailable()) return true;
   const status = await getReminderStatus();
   // A failed status read must not lock the user out of setting an alarm.
@@ -522,12 +595,18 @@ export async function canScheduleExactAlarms(): Promise<boolean> {
  * condition under which a real alarm would not ring.
  */
 export async function testAlarm(name: AlarmTarget, seconds = 10): Promise<boolean> {
+  if (Platform.OS === 'ios') {
+    const lang = await loadLanguage();
+    const labels = alarmLabels(lang);
+    return testIosAlarm(seconds, translate(lang, 'alarm.title', { name: labels.names[name] }), labels.dismiss);
+  }
   if (!nativeRemindersAvailable()) return false;
   return SalahAlarmModule!.testAlarm(name, seconds).catch(() => false);
 }
 
 /** Opens Android's "Alarms & reminders" screen. False if there is none. */
 export async function openExactAlarmSettings(): Promise<boolean> {
+  if (Platform.OS === 'ios') return openIosAlarmSettings();
   if (!nativeRemindersAvailable()) return false;
   return SalahAlarmModule!.openExactAlarmSettings().catch(() => false);
 }

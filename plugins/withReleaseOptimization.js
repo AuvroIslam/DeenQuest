@@ -33,20 +33,23 @@ function withR8Properties(config) {
 }
 
 /**
- * Deliberately NOT the optimize defaults. 1.0.2 switched to
- * proguard-android-optimize.txt to lift Play's "DEX optimisation" score, and
- * the optimisation pass broke Expo's reflection-based argument conversion:
- * every native call taking an options object failed with "The 1st argument
- * cannot be cast to type …Record" / NullPointerException, so "Use my location"
- * could never work in a release build. Keep rules did not help. Expo's own
- * template ships -dontoptimize for this reason; shrinking and obfuscation stay
- * on. This mod also reverts a project that was prebuilt with the old setting.
+ * R8 must NOT optimise. 1.0.2 tried the optimize pass to lift Play's "DEX
+ * optimisation" score, and it broke Expo's reflection-based argument
+ * conversion: every native call taking an options object failed with "The 1st
+ * argument cannot be cast to type …Record" / NullPointerException, so "Use my
+ * location" could never work in a release build. Keep rules did not help.
+ * Shrinking and obfuscation stay on.
+ *
+ * Up to SDK 54 that meant the proguard-android.txt defaults (which carry
+ * -dontoptimize). AGP 9 (SDK 58) refuses that file, so the build now uses
+ * proguard-android-optimize.txt and switches optimisation off with
+ * -dontoptimize in our own rules (RULES below), which is AGP's own advice.
  */
 function withOptimizeDefaults(config) {
   return withAppBuildGradle(config, (cfg) => {
     cfg.modResults.contents = cfg.modResults.contents.replace(
-      'getDefaultProguardFile("proguard-android-optimize.txt")',
       'getDefaultProguardFile("proguard-android.txt")',
+      'getDefaultProguardFile("proguard-android-optimize.txt")',
     );
     return cfg;
   });
@@ -55,6 +58,10 @@ function withOptimizeDefaults(config) {
 const RULES_MARKER = '# ── DeenQuest (withReleaseOptimization) ──';
 const RULES = `
 ${RULES_MARKER}
+# Shrink and obfuscate, but never optimise (see withOptimizeDefaults): the
+# optimize pass breaks Expo's Record argument conversion in release builds.
+-dontoptimize
+
 # DeenQuest's own native code: the alarm (receiver, ring service, alarm
 # screen, React bridge) and the widgets. Tiny next to the libraries, and
 # keeping its names makes alarm crash reports readable without a mapping file.

@@ -4,17 +4,20 @@ import {
   signInWithCredential,
   signInWithEmailAndPassword,
   updateProfile,
+  type User as FirebaseUser,
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
+import * as AppleAuthentication from 'expo-apple-authentication';
 import { Check, Eye, EyeOff, Lock, Mail, User } from 'lucide-react-native';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator, KeyboardAvoidingView,
   Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import PrivacyPolicyModal from '../components/PrivacyPolicyModal';
+import { APPLE_CANCELLED, appleSignInAvailable, getAppleCredential } from '../lib/apple-auth';
 import { auth, db } from '../lib/firebase';
 import { newUserDoc } from '../lib/firestore';
 import { useTheme } from '../context/ThemeContext';
@@ -22,8 +25,28 @@ import { fontsFor, RADIUS } from '../theme';
 import { ArchCard } from '../components/ArchCard';
 import { Icon } from '../components/Icon';
 
+/**
+ * Create the Firestore profile on first sign-in through a provider (Google,
+ * Apple), or refresh the identity fields for a returning user.
+ */
+async function saveProviderUser(user: FirebaseUser, fallbackName?: string | null): Promise<void> {
+  const userRef = doc(db, 'users', user.uid);
+  const snap = await getDoc(userRef);
+  if (!snap.exists()) {
+    await setDoc(userRef, newUserDoc(user.displayName ?? fallbackName ?? '', user.email ?? ''));
+  } else {
+    await updateDoc(userRef, {
+      name: user.displayName ?? fallbackName ?? snap.data().name ?? '',
+      email: user.email ?? snap.data().email ?? '',
+      lastActive: new Date().toISOString(),
+    });
+  }
+}
+
 export default function AuthScreen() {
-  const { colors, t, lang } = useTheme();
+  const { colors, t, lang, isDark } = useTheme();
+  const [appleAvailable, setAppleAvailable] = useState(false);
+  useEffect(() => { appleSignInAvailable().then(setAppleAvailable); }, []);
   // Most people arrive here straight from onboarding, so creating the account
   // comes first; signing in is one tap away.
   const [mode, setMode] = useState<'signin' | 'signup'>('signup');
@@ -85,19 +108,7 @@ export default function AuthScreen() {
       if (!idToken) throw new Error('No ID token');
       const credential = GoogleAuthProvider.credential(idToken);
       const cred = await signInWithCredential(auth, credential);
-      const userRef = doc(db, 'users', cred.user.uid);
-      const snap = await getDoc(userRef);
-      if (!snap.exists()) {
-        // New user — create profile with initial values
-        await setDoc(userRef, newUserDoc(cred.user.displayName ?? '', cred.user.email ?? ''));
-      } else {
-        // Returning user — only update mutable identity fields
-        await updateDoc(userRef, {
-          name: cred.user.displayName ?? snap.data().name ?? '',
-          email: cred.user.email ?? snap.data().email ?? '',
-          lastActive: new Date().toISOString(),
-        });
-      }
+      await saveProviderUser(cred.user);
     } catch (e: any) {
       if (e.code === statusCodes.SIGN_IN_CANCELLED) {
         // user cancelled — do nothing
@@ -108,6 +119,25 @@ export default function AuthScreen() {
       } else {
         setError(t('auth.errGoogleFailed'));
       }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAppleSignIn = async () => {
+    setError('');
+    if (needsConsent) { setError(t('auth.errAccept')); return; }
+    setLoading(true);
+    try {
+      const { credential, fullName } = await getAppleCredential();
+      const cred = await signInWithCredential(auth, credential);
+      // Apple sends the name only on the very first authorisation.
+      if (fullName && !cred.user.displayName) {
+        await updateProfile(cred.user, { displayName: fullName }).catch(() => {});
+      }
+      await saveProviderUser(cred.user, fullName);
+    } catch (e: any) {
+      if (e?.code !== APPLE_CANCELLED) setError(t('auth.errGeneric'));
     } finally {
       setLoading(false);
     }
@@ -163,6 +193,7 @@ export default function AuthScreen() {
     dividerLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
     dividerText: { fontFamily: f.semi, color: colors.textMuted, fontSize: 13 },
 
+    appleBtn: { height: 56, width: '100%' },
     googleBtn: {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12,
       backgroundColor: colors.raised, borderRadius: RADIUS.full, height: 56,
@@ -295,6 +326,21 @@ export default function AuthScreen() {
                 <Text style={styles.dividerText}>{t('auth.or')}</Text>
                 <View style={styles.dividerLine} />
               </View>
+
+              {/* Sign in with Apple: Apple's own button, as its guidelines ask. */}
+              {appleAvailable && (
+                <AppleAuthentication.AppleAuthenticationButton
+                  buttonType={mode === 'signin'
+                    ? AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN
+                    : AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+                  buttonStyle={isDark
+                    ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
+                    : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+                  cornerRadius={28}
+                  style={[styles.appleBtn, loading && styles.submitBtnDisabled]}
+                  onPress={loading ? () => {} : handleAppleSignIn}
+                />
+              )}
 
               {/* Google Sign-In */}
               <Pressable

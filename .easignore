@@ -1,6 +1,14 @@
 node_modules/
 .expo/
-android/
-ios/
+# Anchored: a bare "ios/" also matched modules/salah-alarmkit/ios and left
+# the AlarmKit Swift module out of every iOS build (build 4).
+/android/
+/ios/
 *.log
 .git/
+# Signing files: EAS reads them locally, the build archive never needs them.
+credentials/
+credentials.json
+*.p8
+*.p12
+*.mobileprovision

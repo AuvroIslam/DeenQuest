@@ -5,6 +5,7 @@
 // process starts. So switching between an LTR and an RTL language stores the
 // new direction and restarts the app through the native module.
 
+import { reloadAppAsync } from 'expo';
 import { I18nManager, NativeModules, Platform } from 'react-native';
 import { isRTL, type Lang } from './i18n';
 
@@ -21,8 +22,16 @@ export function applyDirection(lang: Lang): boolean {
   return I18nManager.isRTL !== rtl;
 }
 
-/** Restart the app so a direction change takes effect. Android only. */
+/**
+ * Restart the app so a direction change takes effect. Android restarts the
+ * process through the native module; iOS reloads the React Native host, which
+ * re-reads the stored direction.
+ */
 export function restartApp(): void {
+  if (Platform.OS === 'ios') {
+    reloadAppAsync('layout direction changed').catch(() => {});
+    return;
+  }
   if (Platform.OS !== 'android') return;
   const mod = NativeModules.SalahAlarmModule as { restartApp?: () => void } | undefined;
   mod?.restartApp?.();

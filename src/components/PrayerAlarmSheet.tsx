@@ -17,8 +17,11 @@ import {
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SlideUp } from './SlideUp';
 import {
-  AppState, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View,
+  AppState, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View,
 } from 'react-native';
+
+/** iOS names the permission differently (Settings → DeenQuest → Alarms). */
+const IOS = Platform.OS === 'ios';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
 import { triggerHaptic } from '../lib/haptics';
@@ -288,15 +291,15 @@ export default function PrayerAlarmSheet({ window: w, current, onClose, onSave }
                 <View style={styles.permission}>
                   <View style={styles.permissionHead}>
                     <TriangleAlert size={15} color={colors.error} />
-                    <Text style={styles.permissionTitle}>{t('pa.blockedTitle')}</Text>
+                    <Text style={styles.permissionTitle}>{t(IOS ? 'pa.blockedTitleIos' : 'pa.blockedTitle')}</Text>
                   </View>
-                  <Text style={styles.permissionBody}>{t('pa.blockedBody')}</Text>
+                  <Text style={styles.permissionBody}>{t(IOS ? 'pa.blockedBodyIos' : 'pa.blockedBody')}</Text>
                   <Pressable
                     style={[styles.cta, styles.permissionCta]}
                     onPress={() => { triggerHaptic(hapticsEnabled, 'light'); openExactAlarmSettings(); }}
                   >
                     <AlarmClock size={16} color="#fff" />
-                    <Text style={styles.ctaText}>{t('pa.allow')}</Text>
+                    <Text style={styles.ctaText}>{t(IOS ? 'pa.allowIos' : 'pa.allow')}</Text>
                   </Pressable>
                 </View>
               ) : (

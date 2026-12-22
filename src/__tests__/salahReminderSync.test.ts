@@ -18,6 +18,23 @@ jest.mock('react-native', () => ({
   },
 }));
 
+// The iOS path pulls in expo-notifications, which cannot load against the
+// stubbed react-native above. These tests run as Android.
+jest.mock('../lib/ios-reminders', () => ({
+  cancelIosPrayerNotifications: jest.fn(async () => {}),
+  scheduleIosPrayerNotifications: jest.fn(async () => 0),
+}));
+// iOS AlarmKit bridge: loads `expo`, which can't run against the stubbed react-native.
+jest.mock('../lib/ios-alarms', () => ({
+  IOS_ALARM_DAYS: 14,
+  IOS_ALARM_MAX: 120,
+  iosAlarmsSupported: jest.fn(() => false),
+  ensureIosAlarmAuth: jest.fn(async () => false),
+  setIosAlarms: jest.fn(async () => 0),
+  testIosAlarm: jest.fn(async () => false),
+  openIosAlarmSettings: jest.fn(async () => false),
+}));
+
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NativeModules } from 'react-native';
 import { syncSalahReminders } from '../lib/salah-reminders';

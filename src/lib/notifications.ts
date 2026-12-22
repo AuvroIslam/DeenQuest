@@ -8,9 +8,9 @@
 // that the user set for themselves.
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-import { PRAYER_ORDER, RawTimings, to12h } from '../services/prayer-api';
+import { PRAYER_ORDER, RawTimings } from '../services/prayer-api';
 import type { PrayerSettings } from './prayer-storage';
-import { ADHAN_BODY, nativeRemindersAvailable, syncSalahReminders } from './salah-reminders';
+import { nativeRemindersAvailable, syncSalahReminders } from './salah-reminders';
 
 // On Android the reminder channels are created natively (SalahRingService and
 // SalahNotifier), because they carry the device's own ALARM ringtone — a URI
@@ -53,67 +53,31 @@ export async function requestNotificationPermission(): Promise<boolean> {
   return status === 'granted';
 }
 
-function parseHM(hhmm: string): { h: number; m: number } | null {
-  const match = /(\d{1,2}):(\d{2})/.exec(hhmm ?? '');
-  if (!match) return null;
-  return { h: parseInt(match[1], 10), m: parseInt(match[2], 10) };
-}
-
 /**
  * Schedule the adhan reminders.
  *
- * On Android this delegates to the native dynamic scheduler: one exact alarm
- * for the next prayer, re-armed each time it fires. A fixed daily repeat would
- * drift, because prayer times move roughly a minute a day.
+ * Both platforms build the same list of upcoming prayer instants from a cached
+ * month calendar (salah-reminders.ts). A fixed daily repeat would drift,
+ * because prayer times move roughly a minute a day.
+ *   - Android: the native scheduler arms one exact alarm at a time and chains.
+ *   - iOS: dated local notifications for the next ~12 days (ios-reminders.ts).
  *
- * iOS has no AlarmManager equivalent, so it keeps the daily repeating trigger;
- * the drift is corrected every time the app refreshes its timings.
- *
- * Safe to call repeatedly — both paths cancel before they schedule.
+ * Safe to call repeatedly: both paths replace what they scheduled before.
  */
 export async function schedulePrayerNotifications(
-  raw: RawTimings,
+  _raw: RawTimings,
   settings: PrayerSettings,
 ): Promise<void> {
-  await cancelPrayerNotifications();
-
-  if (nativeRemindersAvailable()) {
-    // Notification permission is separate from exact-alarm permission: without
-    // it the chain still runs, the reminders just are not displayed, so the
-    // user starts seeing them the moment they grant it.
+  if (nativeRemindersAvailable() || Platform.OS === 'ios') {
+    // Android: notification permission is separate from exact-alarm
+    // permission. Without it the chain still runs, the reminders just are not
+    // displayed, so the user starts seeing them the moment they grant it.
     if (settings.notificationsEnabled) await requestNotificationPermission();
     await syncSalahReminders(settings).catch(() => {});
-    return;
-  }
-
-  if (!settings.notificationsEnabled) return;
-  const granted = await requestNotificationPermission();
-  if (!granted) return;
-
-  for (const name of PRAYER_ORDER) {
-    if (settings.mutedPrayers.includes(name)) continue;
-    const hm = parseHM(raw.timings[name]);
-    if (!hm) continue;
-    await Notifications.scheduleNotificationAsync({
-      identifier: `${NOTIF_PREFIX}${name}`,
-      content: {
-        title: `${name} — ${to12h(raw.timings[name])}`,
-        body: ADHAN_BODY[name],
-        sound: true,
-        data: { screen: 'Salah' },
-        // No channelId: this branch is reached only when the native scheduler
-        // is unavailable, which in practice means iOS. Android always goes
-        // through SalahRingService, which owns its own channels.
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DAILY,
-        hour: hm.h,
-        minute: hm.m,
-      },
-    }).catch(() => {});
   }
 }
 
+/** Old builds scheduled fixed daily repeats under these ids; clear them. */
 export async function cancelPrayerNotifications(): Promise<void> {
   for (const name of PRAYER_ORDER) {
     await Notifications.cancelScheduledNotificationAsync(`${NOTIF_PREFIX}${name}`).catch(() => {});

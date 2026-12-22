@@ -7,6 +7,12 @@
 // The section text here is what the in-app policy screen renders. docs/
 // privacy-policy.html is the same content as a hostable page; edit the two
 // together.
+//
+// The iOS version is free (no Premium, no purchases) and also signs in with
+// Apple, so it gets its own wording (IOS_POLICY). Apple rejects apps whose text
+// points at another store, so the iOS text never mentions Google Play.
+
+import { Platform } from 'react-native';
 
 /** Hosted copy of the policy. Also goes in the Play Console store listing. */
 export const PRIVACY_POLICY_URL =
@@ -18,6 +24,13 @@ export const PRIVACY_POLICY_URL =
  * the form's "collect email addresses / limit to 1 response" options off.
  */
 export const DELETE_ACCOUNT_URL = 'https://forms.gle/XXZd6pvTAGtiYUtW7';
+
+/**
+ * Apple's standard licence agreement. App Store subscriptions must link terms
+ * of use on the paywall and in the store description; this is the default
+ * Apple applies when an app has no EULA of its own.
+ */
+export const APPLE_EULA_URL = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
 
 /** Shown in the policy and used for deletion requests by mail. */
 export const CONTACT_EMAIL = 'contact@logarithmstudio.com';
@@ -31,7 +44,7 @@ export interface PolicySection {
   body: string[];
 }
 
-export const PRIVACY_POLICY: PolicySection[] = [
+const ANDROID_POLICY: PolicySection[] = [
   {
     heading: 'The short version',
     body: [
@@ -102,3 +115,45 @@ export const PRIVACY_POLICY: PolicySection[] = [
     ],
   },
 ];
+
+const IOS_POLICY: PolicySection[] = ANDROID_POLICY
+  .filter((sec) => sec.heading !== 'Premium purchases')
+  .map((sec) => {
+    switch (sec.heading) {
+      case 'The short version':
+        return {
+          ...sec,
+          body: ['DeenQuest keeps your Quran reading progress and your account, and nothing else. There are no ads, no analytics, no trackers, and nothing is sold or shared for marketing.'],
+        };
+      case 'What we store about you':
+        return {
+          ...sec,
+          body: [
+            '• Your name and email address, from the account you create or the Apple or Google account you sign in with. If you hide your email with Sign in with Apple, we only see Apple’s private relay address.',
+            ...sec.body.slice(1),
+          ],
+        };
+      case 'Services DeenQuest talks to':
+        return {
+          ...sec,
+          body: [
+            '• Google Firebase — your account and progress.',
+            '• Apple and Google — only if you choose to sign in with them.',
+            ...sec.body.slice(2),
+          ],
+        };
+      case 'Deleting your account':
+        return {
+          ...sec,
+          body: [
+            'Open Profile → Delete Account. This permanently removes your account and everything stored with it — progress, streak, XP, and bookmarks — and, if you signed in with Apple, revokes DeenQuest’s access to your Apple ID. It cannot be undone, and it takes effect immediately.',
+            sec.body[1],
+            'Nothing is kept on our side afterwards — there is no backup copy and no retention period.',
+          ],
+        };
+      default:
+        return sec;
+    }
+  });
+
+export const PRIVACY_POLICY: PolicySection[] = Platform.OS === 'ios' ? IOS_POLICY : ANDROID_POLICY;

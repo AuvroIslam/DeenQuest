@@ -9,6 +9,9 @@
 
 export const REVENUECAT_ANDROID_KEY = 'goog_yaDSHfcGRtFGqMNdyuTjKgSKHdm';
 
+// iOS has no key on purpose: the iOS version is completely free (ALL_FREE in
+// context/PremiumContext.tsx), so RevenueCat is never configured there.
+
 /** The RevenueCat entitlement both products unlock. */
 export const PREMIUM_ENTITLEMENT = 'premium';
 

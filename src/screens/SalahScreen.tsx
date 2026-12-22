@@ -22,7 +22,7 @@ import {
   onPrayerLocationChange, PrayerAlarm, PrayerSettings, setPrayerLocation, setPrayerSettings,
 } from '../lib/prayer-storage';
 import { syncPrayerData } from '../lib/prayer-sync';
-import { alarmTimesFor, nativeRemindersAvailable, syncSalahReminders } from '../lib/salah-reminders';
+import { alarmsSupported, alarmTimesFor, nativeRemindersAvailable, syncSalahReminders } from '../lib/salah-reminders';
 import {
   AlarmWindow, buildPrayerWindows, CALC_METHODS, getActivePrayer, getNextPrayer,
   MADHABS, makruhForPrayer, PrayerWindow, RawTimings, tahajjudWindow, to12h,
@@ -276,15 +276,17 @@ export default function SalahScreen() {
                     {!!line && <AlarmLine styles={styles} colors={colors} text={line} />}
                   </View>
                   <View style={styles.prayerRight}>
-                    <AlarmButton
-                      styles={styles}
-                      colors={colors}
-                      count={settings.alarms?.Tahajjud?.length ?? 0}
-                      onPress={() => setAlarmForPrayer(tahajjud)}
-                      label={line
-                        ? t('salah.alarmsA11y', { name: pn('Tahajjud'), times: line })
-                        : t('salah.alarmSetForA11y', { name: pn('Tahajjud') })}
-                    />
+                    {alarmsSupported() && (
+                      <AlarmButton
+                        styles={styles}
+                        colors={colors}
+                        count={settings.alarms?.Tahajjud?.length ?? 0}
+                        onPress={() => setAlarmForPrayer(tahajjud)}
+                        label={line
+                          ? t('salah.alarmsA11y', { name: pn('Tahajjud'), times: line })
+                          : t('salah.alarmSetForA11y', { name: pn('Tahajjud') })}
+                      />
+                    )}
                   </View>
                 </View>
               );
@@ -339,15 +341,17 @@ export default function SalahScreen() {
                         </Text>
                       </View>
                     )}
-                    <AlarmButton
-                      styles={styles}
-                      colors={colors}
-                      count={settings.alarms?.[w.name]?.length ?? 0}
-                      onPress={() => setAlarmForPrayer(w)}
-                      label={line
-                        ? t('salah.alarmsA11y', { name: pn(w.name), times: line })
-                        : t('salah.alarmSetForA11y', { name: pn(w.name) })}
-                    />
+                    {alarmsSupported() && (
+                      <AlarmButton
+                        styles={styles}
+                        colors={colors}
+                        count={settings.alarms?.[w.name]?.length ?? 0}
+                        onPress={() => setAlarmForPrayer(w)}
+                        label={line
+                          ? t('salah.alarmsA11y', { name: pn(w.name), times: line })
+                          : t('salah.alarmSetForA11y', { name: pn(w.name) })}
+                      />
+                    )}
                   </View>
                 </View>
               );
@@ -499,7 +503,7 @@ function SettingsSheet({
   locSource: 'gps' | 'city';
   styles: ReturnType<typeof makeStyles>; colors: AppColors;
 }) {
-  const { t } = useTheme();
+  const { t, isDark: isDarkSheet } = useTheme();
   const [methodPickerOpen, setMethodPickerOpen] = useState(false);
   // Clears the gesture bar / three-button nav, which sits over the sheet's foot.
   const insets = useSafeAreaInsets();
@@ -511,14 +515,17 @@ function SettingsSheet({
     <Modal visible={open} transparent animationType="none" onRequestClose={onClose}>
       <Pressable style={styles.sheetOverlay} onPress={onClose}>
         <SlideUp
-          style={[styles.sheet, { paddingBottom: Math.max(24, insets.bottom + 12) }]}
+          style={[styles.sheet, { paddingBottom: Math.max(24, insets.bottom + 12) }]}
         >
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>{t('salah.settings')}</Text>
             <Pressable onPress={onClose} hitSlop={8}><X size={20} color={colors.textMuted} /></Pressable>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false}>
+          {/* The sheet is capped at 94% of the screen; on short screens (and
+              iPhone apps on iPad) the notification switch sits below the fold,
+              so the scroll bar stays visible to show there is more. */}
+          <ScrollView showsVerticalScrollIndicator persistentScrollbar indicatorStyle={isDarkSheet ? 'white' : 'black'}>
             {/* Location */}
             <Text style={styles.sheetSection}>{t('salah.location')}</Text>
             <Pressable style={styles.sheetRow} onPress={() => { onClose(); onChangeLocationGps(); }}>
@@ -597,7 +604,7 @@ function SettingsSheet({
                 <ChevronRight size={16} color={colors.textMuted} />
               </Pressable>
             )}
-            <View style={{ height: 24 }} />
+            <View style={{ height: 12 }} />
           </ScrollView>
         </SlideUp>
       </Pressable>
@@ -717,7 +724,7 @@ function makeStyles(colors: AppColors, lang: string) {
     sheet: {
       backgroundColor: colors.surface, borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl,
       // paddingBottom is applied at the call site, from the safe-area inset.
-      paddingHorizontal: 20, paddingTop: 20, maxHeight: '85%',
+      paddingHorizontal: 20, paddingTop: 20, maxHeight: '94%',
     },
     sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
     sheetTitle: { fontFamily: f.display, color: colors.text, fontSize: 24 },

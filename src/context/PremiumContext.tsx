@@ -1,5 +1,6 @@
-// DeenQuest Premium: unlocks reading full Feed stories. Everything else in the
-// app is free. Purchases go through Google Play; RevenueCat checks them and
+// DeenQuest Premium (Android only): unlocks reading full Feed stories. Everything
+// else in the app is free, and on iOS everything is free (ALL_FREE). Purchases go
+// through Google Play (see premium-config.ts); RevenueCat checks them and
 // keeps the subscription status, tied to the Firebase account so Premium
 // follows the reader to a new phone.
 
@@ -60,7 +61,15 @@ const PremiumContext = createContext<PremiumValue>({
   restore: async () => false,
 });
 
-const AVAILABLE = Platform.OS === 'android' && REVENUECAT_ANDROID_KEY.length > 0;
+/** The iOS version is completely free: every story opens, and no paywall,
+ *  upgrade banner, launch offer or subscription card is ever shown. */
+export const ALL_FREE = Platform.OS === 'ios';
+
+const API_KEY =
+  ALL_FREE ? ''
+    : Platform.OS === 'android' ? REVENUECAT_ANDROID_KEY
+      : '';
+const AVAILABLE = API_KEY.length > 0;
 const hasPremium = (info: CustomerInfo | null) => !!info?.entitlements.active[PREMIUM_ENTITLEMENT];
 
 let configured = false;
@@ -78,7 +87,7 @@ export function PremiumProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       try {
         if (!configured) {
-          Purchases.configure({ apiKey: REVENUECAT_ANDROID_KEY, appUserID: uid ?? null });
+          Purchases.configure({ apiKey: API_KEY, appUserID: uid ?? null });
           configured = true;
         } else if (uid) {
           await Purchases.logIn(uid);
@@ -134,7 +143,7 @@ export function PremiumProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<PremiumValue>(
     () => ({
-      isPremium: hasPremium(info),
+      isPremium: ALL_FREE || hasPremium(info),
       ready,
       available: AVAILABLE,
       weekly: packages.find((p) => p.packageType === PACKAGE_TYPE.WEEKLY) ?? null,

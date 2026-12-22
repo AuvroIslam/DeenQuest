@@ -16,6 +16,7 @@
 // 12:30 on the same screen reads worse than staying consistent.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import type { AlarmTarget } from '../services/prayer-api';
 import { LOCALE_PACKS, type LocalePack } from './locales';
 
@@ -98,9 +99,10 @@ const EN = {
   'pw.payOnce': 'pay once',
   'pw.bestValue': 'Best value',
   'pw.continue': 'Continue',
-  'pw.fineMonthly': 'Renews every month until you cancel in Google Play. Cancel anytime.',
+  'pw.fineMonthly': 'Renews every month until you cancel in {store}. Cancel anytime.',
   'pw.fineLifetime': 'One payment. Premium stays yours, with no renewals.',
   'pw.restore': 'Restore purchases',
+  'pw.terms': 'Terms of Use',
   'pw.failed': 'The purchase didn\'t complete. Please try again.',
   'pw.nothingToRestore': 'No Premium purchase found for this account.',
   'pw.notReady': 'Premium purchases open soon.',
@@ -108,9 +110,9 @@ const EN = {
   'pw.perWeek': 'per week',
   'pw.freeDays': '{days} days free',
   'pw.startTrial': 'Start free trial',
-  'pw.fineWeekly': 'Renews every week until you cancel in Google Play. Cancel anytime.',
-  'pw.fineTrialWeekly': 'Free for {days} days, then {price} a week. Cancel in Google Play before the trial ends and you pay nothing.',
-  'pw.fineTrialMonthly': 'Free for {days} days, then {price} a month. Cancel in Google Play before the trial ends and you pay nothing.',
+  'pw.fineWeekly': 'Renews every week until you cancel in {store}. Cancel anytime.',
+  'pw.fineTrialWeekly': 'Free for {days} days, then {price} a week. Cancel in {store} before the trial ends and you pay nothing.',
+  'pw.fineTrialMonthly': 'Free for {days} days, then {price} a month. Cancel in {store} before the trial ends and you pay nothing.',
   'ob.phoneQ': 'How long are you on your phone each day?',
   'ob.phoneSub': 'Be honest. Nobody else sees this.',
   'ob.phone1': 'Under 2 hours',
@@ -136,7 +138,7 @@ const EN = {
   'pw.noPayment': 'No payment now. Cancel anytime.',
   'pw.perDay': '{price}/day',
   'pw.trialEndsTitle': 'Your free trial ends tomorrow',
-  'pw.trialEndsBody': 'Keep reading every full story, or cancel in Google Play → Payments & subscriptions before tomorrow and you pay nothing.',
+  'pw.trialEndsBody': 'Keep reading every full story, or cancel in {store} before tomorrow and you pay nothing.',
   'pw.skip': 'Skip',
   'pw.tryFree': 'Try {n} days free',
   'pw.thenWeekly': 'then {price} a week',
@@ -419,6 +421,9 @@ const EN = {
   'pa.blockedTitle': 'Android is blocking alarms',
   'pa.blockedBody': 'Without “Alarms & reminders”, this will not ring.',
   'pa.allow': 'Allow alarms & reminders',
+  'pa.blockedTitleIos': 'Alarms are off for DeenQuest',
+  'pa.blockedBodyIos': 'Turn on Alarms for DeenQuest in Settings, or this will not ring.',
+  'pa.allowIos': 'Open Settings',
   'pa.tooShort': 'This window is too short to place an alarm in.',
   'pa.test': 'Test alarm (rings in 10 s)',
   'pa.testArmed': 'Lock your phone — it rings in 10 seconds',
@@ -586,9 +591,10 @@ const BN: Record<StringKey, string> = {
   'pw.payOnce': 'একবারই পরিশোধ',
   'pw.bestValue': 'সেরা মূল্য',
   'pw.continue': 'চালিয়ে যান',
-  'pw.fineMonthly': 'Google Play-তে বাতিল না করা পর্যন্ত প্রতি মাসে নবায়ন হবে। যেকোনো সময় বাতিল করা যায়।',
+  'pw.fineMonthly': '{store}-তে বাতিল না করা পর্যন্ত প্রতি মাসে নবায়ন হবে। যেকোনো সময় বাতিল করা যায়।',
   'pw.fineLifetime': 'একবারের পরিশোধ। প্রিমিয়াম আপনারই থাকবে, কোনো নবায়ন নেই।',
   'pw.restore': 'কেনাকাটা পুনরুদ্ধার করুন',
+  'pw.terms': 'ব্যবহারের শর্তাবলি',
   'pw.failed': 'কেনাকাটা সম্পন্ন হয়নি। আবার চেষ্টা করুন।',
   'pw.nothingToRestore': 'এই অ্যাকাউন্টে কোনো প্রিমিয়াম কেনাকাটা পাওয়া যায়নি।',
   'pw.notReady': 'প্রিমিয়াম কেনা শিগগিরই চালু হবে।',
@@ -596,9 +602,9 @@ const BN: Record<StringKey, string> = {
   'pw.perWeek': 'প্রতি সপ্তাহে',
   'pw.freeDays': '{days} দিন ফ্রি',
   'pw.startTrial': 'ফ্রি ট্রায়াল শুরু করুন',
-  'pw.fineWeekly': 'Google Play-তে বাতিল না করা পর্যন্ত প্রতি সপ্তাহে নবায়ন হবে। যেকোনো সময় বাতিল করা যায়।',
-  'pw.fineTrialWeekly': '{days} দিন বিনামূল্যে, তারপর প্রতি সপ্তাহে {price}। ট্রায়াল শেষ হওয়ার আগে Google Play-তে বাতিল করলে কোনো টাকা লাগবে না।',
-  'pw.fineTrialMonthly': '{days} দিন বিনামূল্যে, তারপর প্রতি মাসে {price}। ট্রায়াল শেষ হওয়ার আগে Google Play-তে বাতিল করলে কোনো টাকা লাগবে না।',
+  'pw.fineWeekly': '{store}-তে বাতিল না করা পর্যন্ত প্রতি সপ্তাহে নবায়ন হবে। যেকোনো সময় বাতিল করা যায়।',
+  'pw.fineTrialWeekly': '{days} দিন বিনামূল্যে, তারপর প্রতি সপ্তাহে {price}। ট্রায়াল শেষ হওয়ার আগে {store}-তে বাতিল করলে কোনো টাকা লাগবে না।',
+  'pw.fineTrialMonthly': '{days} দিন বিনামূল্যে, তারপর প্রতি মাসে {price}। ট্রায়াল শেষ হওয়ার আগে {store}-তে বাতিল করলে কোনো টাকা লাগবে না।',
   'ob.phoneQ': 'প্রতিদিন কতক্ষণ ফোনে থাকেন?',
   'ob.phoneSub': 'সৎভাবে বলুন। এটা আর কেউ দেখবে না।',
   'ob.phone1': '2 ঘণ্টার কম',
@@ -624,7 +630,7 @@ const BN: Record<StringKey, string> = {
   'pw.noPayment': 'এখন কোনো টাকা লাগবে না। যেকোনো সময় বাতিল করুন।',
   'pw.perDay': '{price}/দিন',
   'pw.trialEndsTitle': 'আপনার ফ্রি ট্রায়াল কাল শেষ হচ্ছে',
-  'pw.trialEndsBody': 'প্রতিটি পূর্ণ গল্প পড়তে থাকুন, অথবা কালকের আগে Google Play → পেমেন্ট ও সাবস্ক্রিপশনে গিয়ে বাতিল করুন, কোনো টাকা কাটবে না।',
+  'pw.trialEndsBody': 'প্রতিটি পূর্ণ গল্প পড়তে থাকুন, অথবা কালকের আগে {store}-এ গিয়ে বাতিল করুন, কোনো টাকা কাটবে না।',
   'pw.skip': 'এড়িয়ে যান',
   'pw.tryFree': '{n} দিন ফ্রি ব্যবহার করুন',
   'pw.thenWeekly': 'তারপর সপ্তাহে {price}',
@@ -892,6 +898,9 @@ const BN: Record<StringKey, string> = {
   'pa.blockedTitle': 'অ্যান্ড্রয়েড অ্যালার্ম আটকে রেখেছে',
   'pa.blockedBody': '“Alarms & reminders” অনুমতি ছাড়া এটি বাজবে না।',
   'pa.allow': 'অ্যালার্মের অনুমতি দিন',
+  'pa.blockedTitleIos': 'DeenQuest-এর অ্যালার্ম বন্ধ আছে',
+  'pa.blockedBodyIos': 'সেটিংসে DeenQuest-এর অ্যালার্ম চালু করুন, না হলে এটি বাজবে না।',
+  'pa.allowIos': 'সেটিংস খুলুন',
   'pa.tooShort': 'এই সময়সীমা এত ছোট যে অ্যালার্ম বসানো যাচ্ছে না।',
   'pa.test': 'অ্যালার্ম পরীক্ষা (১০ সেকেন্ডে বাজবে)',
   'pa.testArmed': 'ফোন লক করুন — ১০ সেকেন্ডে বাজবে',
@@ -1011,11 +1020,19 @@ const BN: Record<StringKey, string> = {
 export type TVars = Record<string, string | number>;
 
 /** Look up a key and fill in `{placeholders}`. */
+/**
+ * Filled into every string. `{store}` names the store the purchase went
+ * through: Apple rejects an app that mentions Google Play, and Play users
+ * should not be told to look in the App Store. Brand names stay untranslated.
+ */
+const DEFAULT_VARS: TVars = { store: Platform.OS === 'ios' ? 'App Store' : 'Google Play' };
+
 export function translate(lang: Lang, key: StringKey, vars?: TVars): string {
   const template = packFor(lang)?.strings[key] ?? EN[key];
-  if (!vars) return template;
+  if (!template.includes('{')) return template;
+  const all = vars ? { ...DEFAULT_VARS, ...vars } : DEFAULT_VARS;
   return template.replace(/\{(\w+)\}/g, (whole, name) =>
-    name in vars ? String(vars[name]) : whole,
+    name in all ? String(all[name]) : whole,
   );
 }
 

@@ -9,6 +9,8 @@
 // The older token names (card, primaryBg, textMuted…) are kept and mapped onto
 // the new palette so every screen keeps compiling while it is redesigned.
 
+import { Platform } from 'react-native';
+
 const GOLD = '#CFA14A';
 const GOLD_LIGHT = '#E2BF78';
 const GOLD_DEEP = '#9B7429';
@@ -89,56 +91,78 @@ export type AppColors = typeof DARK_COLORS;
 export const COLORS = DARK_COLORS;
 
 // ── Type ──────────────────────────────────────────────────────────────
-// Fonts are embedded at build time by the expo-font config plugin (app.json);
-// the family name is the file name. Bangla has its own faces (the Latin
-// fonts have no Bengali glyphs): Anek Bangla titles, Noto Sans Bengali text.
-export const FONTS = {
+// Fonts are embedded at build time by the expo-font config plugin (app.json).
+// Android finds an embedded font by its file name (NunitoSans_400Regular);
+// iOS only by the PostScript name inside it (NunitoSans-Regular). An unknown
+// name silently falls back to the system font, so every set below goes
+// through onIos(). Bangla has its own faces (the Latin fonts have no Bengali
+// glyphs): Anek Bangla titles, Noto Sans Bengali text.
+type FontSet = {
+  display: string;
+  displayBold: string;
+  light: string;
+  body: string;
+  semi: string;
+  bold: string;
+};
+
+/** File name → PostScript name on iOS: `Name_800ExtraBold` → `Name-ExtraBold`. */
+export const iosFontName = (file: string) => file.replace(/_\d{3}/, '-');
+
+function onIos(set: FontSet): FontSet {
+  if (Platform.OS !== 'ios') return set;
+  const out = { ...set };
+  for (const k of Object.keys(out) as (keyof FontSet)[]) out[k] = iosFontName(out[k]);
+  return out;
+}
+
+export const FONTS: FontSet = onIos({
   display: 'BricolageGrotesque_800ExtraBold',
   displayBold: 'BricolageGrotesque_700Bold',
   light: 'NunitoSans_300Light',
   body: 'NunitoSans_400Regular',
   semi: 'NunitoSans_600SemiBold',
   bold: 'NunitoSans_700Bold',
-};
+});
 
-const BN_FONTS: typeof FONTS = {
+const BN_FONTS = onIos({
   display: 'AnekBangla_800ExtraBold',
   displayBold: 'AnekBangla_700Bold',
   light: 'NotoSansBengali_300Light',
   body: 'NotoSansBengali_400Regular',
   semi: 'NotoSansBengali_600SemiBold',
   bold: 'NotoSansBengali_700Bold',
-};
+});
 
 // Arabic and Persian: Vazirmatn, a modern Arabic-script UI face.
-const AR_FONTS: typeof FONTS = {
+const AR_FONTS = onIos({
   display: 'Vazirmatn_800ExtraBold',
   displayBold: 'Vazirmatn_700Bold',
   light: 'Vazirmatn_400Regular',
   body: 'Vazirmatn_400Regular',
   semi: 'Vazirmatn_600SemiBold',
   bold: 'Vazirmatn_700Bold',
-};
+});
 
 // Urdu: Naskh rather than Nastaliq. Nastaliq's tall stacked letters get
 // clipped by the fixed line heights the screens are laid out with.
-const UR_FONTS: typeof FONTS = {
+const UR_FONTS = onIos({
   display: 'NotoNaskhArabic_700Bold',
   displayBold: 'NotoNaskhArabic_700Bold',
   light: 'NotoNaskhArabic_400Regular',
   body: 'NotoNaskhArabic_400Regular',
   semi: 'NotoNaskhArabic_600SemiBold',
   bold: 'NotoNaskhArabic_700Bold',
-};
+});
 
-const HI_FONTS: typeof FONTS = {
+const HI_FONTS = onIos({
   display: 'NotoSansDevanagari_800ExtraBold',
   displayBold: 'NotoSansDevanagari_700Bold',
   light: 'NotoSansDevanagari_400Regular',
   body: 'NotoSansDevanagari_400Regular',
   semi: 'NotoSansDevanagari_600SemiBold',
   bold: 'NotoSansDevanagari_700Bold',
-};
+});
 
 /** Font set for a UI language. Indonesian uses the Latin faces. */
 export function fontsFor(lang: string): typeof FONTS {

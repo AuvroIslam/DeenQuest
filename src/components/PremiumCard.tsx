@@ -5,7 +5,7 @@
 
 import { ChevronRight, Crown, CreditCard, RotateCcw } from 'lucide-react-native';
 import React, { useCallback, useMemo, useState } from 'react';
-import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { usePremium } from '../context/PremiumContext';
 import { useTheme } from '../context/ThemeContext';
 import { FALLBACK_PRICES } from '../lib/premium-config';
@@ -13,7 +13,9 @@ import { type AppColors, fontsFor, RADIUS } from '../theme';
 import { Paywall, planPricing, type PaywallVariant } from './Paywall';
 
 const APP_ICON = require('../../assets/icon.png');
-const MANAGE_URL = 'https://play.google.com/store/account/subscriptions?sku=premium&package=com.deenquest.mobile';
+const MANAGE_URL = Platform.OS === 'ios'
+  ? 'https://apps.apple.com/account/subscriptions'
+  : 'https://play.google.com/store/account/subscriptions?sku=premium&package=com.deenquest.mobile';
 
 const fmtDate = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 

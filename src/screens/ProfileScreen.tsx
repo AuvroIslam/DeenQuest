@@ -17,7 +17,9 @@ import {
   reauthenticateWithCredential, signOut,
 } from 'firebase/auth';
 import PrivacyPolicyModal from '../components/PrivacyPolicyModal';
+import { APPLE_CANCELLED, APPLE_PROVIDER_ID, getAppleCredential, revokeAppleToken } from '../lib/apple-auth';
 import { PremiumCard } from '../components/PremiumCard';
+import { ALL_FREE } from '../context/PremiumContext';
 import { SavedStories } from '../components/SavedStories';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -87,6 +89,7 @@ export default function ProfileScreen() {
   // delete an account on a session older than a few minutes, and the two
   // providers prove identity in completely different ways.
   const signedInWithPassword = user?.providerData?.some((p) => p.providerId === 'password') ?? false;
+  const signedInWithApple = user?.providerData?.some((p) => p.providerId === APPLE_PROVIDER_ID) ?? false;
 
   const currentTranslation = TRANSLATION_OPTIONS.find((t) => t.id === translationId) ?? TRANSLATION_OPTIONS[0];
 
@@ -116,10 +119,13 @@ export default function ProfileScreen() {
 
   /**
    * Prove the session is fresh enough for Firebase to allow a deletion.
-   * Password accounts re-enter their password; Google accounts go back through
-   * the Google sheet, which is a tap for a signed-in user.
+   * Password accounts re-enter their password; Google and Apple accounts go
+   * back through their sheet, which is a tap for a signed-in user.
+   *
+   * Returns Apple's one-time authorization code for Apple accounts, so the
+   * Apple token can be revoked as part of the deletion.
    */
-  const reauthenticate = async () => {
+  const reauthenticate = async (): Promise<string | null> => {
     const current = auth.currentUser;
     if (!current) throw new Error('no-user');
 
@@ -127,7 +133,13 @@ export default function ProfileScreen() {
       if (!deletePassword) throw new Error('need-password');
       const credential = EmailAuthProvider.credential(current.email ?? '', deletePassword);
       await reauthenticateWithCredential(current, credential);
-      return;
+      return null;
+    }
+
+    if (signedInWithApple) {
+      const apple = await getAppleCredential();
+      await reauthenticateWithCredential(current, apple.credential);
+      return apple.authorizationCode;
     }
 
     await GoogleSignin.hasPlayServices();
@@ -135,6 +147,7 @@ export default function ProfileScreen() {
     const idToken = info.data?.idToken;
     if (!idToken) throw new Error('no-token');
     await reauthenticateWithCredential(current, GoogleAuthProvider.credential(idToken));
+    return null;
   };
 
   /**
@@ -157,8 +170,10 @@ export default function ProfileScreen() {
     setDeleting(true);
     triggerHaptic(hapticsEnabled, 'heavy');
     try {
-      await reauthenticate();
+      const appleCode = await reauthenticate();
       await deleteAllUserData(uid);
+      // Revoke while still signed in: the call is authorised by the user's session.
+      if (signedInWithApple) await revokeAppleToken(auth, appleCode);
       await deleteUser(auth.currentUser!);
       // Nothing to navigate: the auth listener drops the app back to sign-in.
       await GoogleSignin.signOut().catch(() => {});
@@ -169,6 +184,7 @@ export default function ProfileScreen() {
         'auth/too-many-requests': t('pr.deleteTooMany'),
         'auth/network-request-failed': t('pr.deleteOffline'),
         [statusCodes.SIGN_IN_CANCELLED]: t('pr.deleteCancelled'),
+        [APPLE_CANCELLED]: t('pr.deleteCancelled'),
       };
       setDeleteError(
         msg[e?.code]
@@ -274,7 +290,7 @@ export default function ProfileScreen() {
             </View>
 
             {/* Your subscription — near the top, as in Upscroll's settings. */}
-            <PremiumCard />
+            {!ALL_FREE && <PremiumCard />}
 
             {/* Daily plan */}
             <View style={styles.planSection}>
