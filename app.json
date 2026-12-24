@@ -10,7 +10,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.deenquest.mobile",
-      "buildNumber": "5",
+      "buildNumber": "6",
       "appleTeamId": "96V45L8YHB",
       "googleServicesFile": "./GoogleService-Info.plist",
       "usesAppleSignIn": true,
@@ -105,11 +105,11 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "DeenQuest uses your location to calculate accurate prayer times for where you are.",
-        "locationAlwaysAndWhenInUsePermission": "DeenQuest only uses your location while the app is open, to calculate prayer times for where you are.",
-        "locationAlwaysPermission": "DeenQuest only uses your location while the app is open, to calculate prayer times for where you are.",
-        "motionUsagePermission": false,
-        "locationFullAccuracyPermission": false,
-        "isIosReducedAccuracyByDefault": true
+          "locationAlwaysAndWhenInUsePermission": "DeenQuest only uses your location while the app is open, to calculate prayer times for where you are.",
+          "locationAlwaysPermission": "DeenQuest only uses your location while the app is open, to calculate prayer times for where you are.",
+          "motionUsagePermission": false,
+          "locationFullAccuracyPermission": false,
+          "isIosReducedAccuracyByDefault": true
         }
       ],
       [
