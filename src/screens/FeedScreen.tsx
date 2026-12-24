@@ -32,7 +32,7 @@ import {
   useFeedStories, useIdSet, type FeedStory,
 } from '../lib/feed';
 import type { StringKey } from '../lib/i18n';
-import { type AppColors, FONTS, fontsFor, RADIUS } from '../theme';
+import { type AppColors, FONTS, fontsFor, RADIUS, fitLines } from '../theme';
 
 const PILLAR_KEY: Record<string, StringKey> = {
   quran: 'feed.pillar.quran',
@@ -551,7 +551,7 @@ function makeStyles(colors: AppColors, lang: string, storyLang: string = 'en') {
   // Story text uses the faces of the language it is shown in: the reader's
   // language when a translation exists, the Latin faces for the English.
   const s = fontsFor(storyLang);
-  return StyleSheet.create({
+  return StyleSheet.create(fitLines({
     root: { flex: 1, backgroundColor: colors.bg },
     flex: { flex: 1 },
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 8 },
@@ -628,5 +628,5 @@ function makeStyles(colors: AppColors, lang: string, storyLang: string = 'en') {
       alignItems: 'center',
       justifyContent: 'center',
     },
-  });
+  }));
 }

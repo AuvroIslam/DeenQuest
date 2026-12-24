@@ -96,7 +96,9 @@ export const COLORS = DARK_COLORS;
 // iOS only by the PostScript name inside it (NunitoSans-Regular). An unknown
 // name silently falls back to the system font, so every set below goes
 // through onIos(). Bangla has its own faces (the Latin fonts have no Bengali
-// glyphs): Anek Bangla titles, Noto Sans Bengali text.
+// glyphs): Noto Sans Bengali for titles and text. Anek Bangla was the title
+// face, but its line box is 1.87 em tall, so iOS cut the tops off every title
+// drawn at the screens' ~1.15 line heights.
 type FontSet = {
   display: string;
   displayBold: string;
@@ -126,8 +128,8 @@ export const FONTS: FontSet = onIos({
 });
 
 const BN_FONTS = onIos({
-  display: 'AnekBangla_800ExtraBold',
-  displayBold: 'AnekBangla_700Bold',
+  display: 'NotoSansBengali_800ExtraBold',
+  displayBold: 'NotoSansBengali_700Bold',
   light: 'NotoSansBengali_300Light',
   body: 'NotoSansBengali_400Regular',
   semi: 'NotoSansBengali_600SemiBold',
@@ -163,6 +165,40 @@ const HI_FONTS = onIos({
   semi: 'NotoSansDevanagari_600SemiBold',
   bold: 'NotoSansDevanagari_700Bold',
 });
+
+/**
+ * Minimum line height, as a multiple of the font size, for each non-Latin
+ * face. The screens set line heights tuned for the Latin fonts (~1.15 for
+ * titles); a script whose glyphs reach higher than that gets its tops cut off
+ * on iOS. Taken from each font's hhea ascent + descent and tallest glyphs.
+ */
+const SCRIPT_LINE_RATIO: [prefix: string, ratio: number][] = [
+  ['NotoSansBengali', 1.4],
+  ['NotoSansDevanagari', 1.55],
+  ['Vazirmatn', 1.6],
+  ['NotoNaskhArabic', 1.75],
+];
+
+/**
+ * Raise any explicit lineHeight that is too tight for its font's script.
+ * Styles without a lineHeight keep the font's own (which never clips), and
+ * Latin faces are left alone. Wrap a StyleSheet.create() argument in it.
+ */
+export function fitLines<T extends Record<string, any>>(styles: T): T {
+  const out: Record<string, any> = {};
+  for (const [name, style] of Object.entries(styles)) {
+    const family = style?.fontFamily;
+    const size = style?.fontSize;
+    const lh = style?.lineHeight;
+    const ratio = typeof family === 'string'
+      ? SCRIPT_LINE_RATIO.find(([prefix]) => family.startsWith(prefix))?.[1]
+      : undefined;
+    out[name] = ratio && typeof size === 'number' && typeof lh === 'number' && lh < size * ratio
+      ? { ...style, lineHeight: Math.ceil(size * ratio) }
+      : style;
+  }
+  return out as T;
+}
 
 /** Font set for a UI language. Indonesian uses the Latin faces. */
 export function fontsFor(lang: string): typeof FONTS {

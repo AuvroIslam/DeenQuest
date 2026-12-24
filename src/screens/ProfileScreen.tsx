@@ -5,10 +5,7 @@ import {
 } from 'lucide-react-native';
 import React, { useCallback, useMemo, useState } from 'react';
 import { SlideUp } from '../components/SlideUp';
-import {
-  ActivityIndicator, FlatList, Image, ImageBackground, Linking, Modal, Pressable,
-  ScrollView, StyleSheet, Switch, Text, TextInput, View,
-} from 'react-native';
+import { ActivityIndicator, FlatList, Image, ImageBackground, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
@@ -24,6 +21,7 @@ import { ALL_FREE } from '../context/PremiumContext';
 import { SavedStories } from '../components/SavedStories';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { Toggle } from '../components/Toggle';
 import { auth } from '../lib/firebase';
 import { LANGUAGES } from '../lib/i18n';
 import { DELETE_ACCOUNT_URL } from '../lib/legal';
@@ -31,7 +29,7 @@ import { deleteAllUserData, getBookmarks, getUserProfile, updateUserPlan } from 
 import { getSurahList } from '../services/quran-api';
 import { TRANSLATION_OPTIONS } from '../lib/translations';
 import { triggerHaptic } from '../lib/haptics';
-import { DEPTH, fontsFor, RADIUS, type AppColors } from '../theme';
+import { DEPTH, fontsFor, RADIUS, type AppColors, fitLines } from '../theme';
 import { AYAHS_PER_SESSION, Bookmark as BookmarkType, normalizeTimePerDay, QuranProgress, TimePerDay } from '../types';
 
 interface Profile {
@@ -261,14 +259,12 @@ export default function ProfileScreen() {
     const months = Math.floor((remainingDays - years * 365) / 30);
     const days = remainingDays - (years * 365) - (months * 30);
     
-    if (years > 0) {
-      return `${years}y ${months}m ${days}d`;
-    } else if (months > 0) {
-      return `${months}m ${days}d`;
-    } else {
-      return `${days}d`;
-    }
-  }, [profile?.quranProgress, profile?.timePerDay, surahList]);
+    const parts: string[] = [];
+    if (years > 0) parts.push(t('pr.durY', { y: years }));
+    if (years > 0 || months > 0) parts.push(t('pr.durM', { m: months }));
+    parts.push(t('pr.durD', { d: days }));
+    return parts.join(' ');
+  }, [profile?.quranProgress, profile?.timePerDay, surahList, t]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -380,7 +376,7 @@ export default function ProfileScreen() {
                     {isDark ? <Moon size={18} color={colors.primary} /> : <Sun size={18} color={colors.primary} />}
                     <Text style={styles.settingLabel}>{t('pr.darkMode')}</Text>
                   </View>
-                  <Switch value={isDark} onValueChange={toggleTheme} trackColor={{ false: colors.cardBorder, true: colors.primaryLight }} thumbColor={isDark ? colors.primary : colors.white} />
+                  <Toggle value={isDark} onValueChange={toggleTheme} accessibilityLabel={t('pr.darkMode')} />
                 </View>
               </View>
               <View style={styles.settingCard}>
@@ -389,7 +385,7 @@ export default function ProfileScreen() {
                     <Vibrate size={18} color={colors.primary} />
                     <Text style={styles.settingLabel}>{t('pr.haptics')}</Text>
                   </View>
-                  <Switch value={hapticsEnabled} onValueChange={toggleHaptics} trackColor={{ false: colors.cardBorder, true: colors.primaryLight }} thumbColor={hapticsEnabled ? colors.primary : colors.white} />
+                  <Toggle value={hapticsEnabled} onValueChange={toggleHaptics} accessibilityLabel={t('pr.haptics')} />
                 </View>
               </View>
               <View style={styles.settingCard}>
@@ -673,7 +669,7 @@ function StatChip({ value, label, icon, styles }: {
 function makeStyles(colors: AppColors, lang: string) {
   const f = fontsFor(lang);
   const flatBtn = { width: '100%' as const, height: 54, borderRadius: RADIUS.full, alignItems: 'center' as const, justifyContent: 'center' as const };
-  return StyleSheet.create({
+  return StyleSheet.create(fitLines({
     safe: { flex: 1, backgroundColor: colors.bg },
     scroll: { paddingBottom: 32 },
     header: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 14 },
@@ -813,5 +809,5 @@ function makeStyles(colors: AppColors, lang: string) {
     translationOptionActive: { backgroundColor: colors.primaryBg },
     translationOptionText: { fontFamily: f.body, fontSize: 16, color: colors.text },
     translationOptionTextActive: { fontFamily: f.bold, color: colors.primary },
-  });
+  }));
 }

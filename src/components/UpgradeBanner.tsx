@@ -10,7 +10,7 @@ import { usePremium } from '../context/PremiumContext';
 import { useTheme } from '../context/ThemeContext';
 import { FEED_IMAGES } from '../data/feed/images';
 import { FALLBACK_PRICES } from '../lib/premium-config';
-import { type AppColors, fontsFor, RADIUS } from '../theme';
+import { type AppColors, fontsFor, RADIUS, fitLines } from '../theme';
 import { Paywall } from './Paywall';
 
 const HIDDEN_UNTIL_KEY = '@deenquest/upgrade_banner_hidden_until';
@@ -67,7 +67,7 @@ export function UpgradeBanner() {
 
 function makeStyles(colors: AppColors, lang: string) {
   const f = fontsFor(lang);
-  return StyleSheet.create({
+  return StyleSheet.create(fitLines({
     card: { backgroundColor: colors.surface, borderRadius: RADIUS.xl, padding: 20, marginBottom: 18 },
     hide: {
       position: 'absolute', top: 12, end: 12, zIndex: 2, width: 30, height: 30, borderRadius: 15,
@@ -82,5 +82,5 @@ function makeStyles(colors: AppColors, lang: string) {
       alignItems: 'center', justifyContent: 'center',
     },
     ctaText: { fontFamily: f.bold, fontSize: 16, color: colors.onPrimary },
-  });
+  }));
 }

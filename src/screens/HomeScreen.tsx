@@ -21,7 +21,7 @@ import {
   buildPrayerWindows, currentMakruh, getActivePrayer, getNextPrayer, NextPrayer, to12h,
 } from '../services/prayer-api';
 import { QuranProgress } from '../types';
-import { fontsFor, RADIUS, type AppColors } from '../theme';
+import { fontsFor, RADIUS, type AppColors, fitLines, FONTS } from '../theme';
 
 export default function HomeScreen() {
   const { uid, user } = useAuth();
@@ -211,7 +211,7 @@ export default function HomeScreen() {
 
 function makeStyles(colors: AppColors, lang: string) {
   const f = fontsFor(lang);
-  return StyleSheet.create({
+  return StyleSheet.create(fitLines({
     safe: { flex: 1, backgroundColor: colors.bg },
     scroll: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 32, gap: 14 },
 
@@ -221,8 +221,9 @@ function makeStyles(colors: AppColors, lang: string) {
 
     archLabel: { fontFamily: f.semi, fontSize: 14, color: colors.textMuted, textAlign: 'center' },
     archName: { fontFamily: f.displayBold, fontSize: 24, color: colors.textSub, marginTop: 6, textAlign: 'center' },
+    // Digits stay Latin in every language, so big numbers keep the Latin face.
     archTime: {
-      fontFamily: f.display, fontSize: 58, lineHeight: 64, color: colors.text,
+      fontFamily: FONTS.display, fontSize: 58, lineHeight: 64, color: colors.text,
       letterSpacing: -1.5, marginTop: 4, fontVariant: ['tabular-nums'],
     },
     archNote: { fontFamily: f.bold, fontSize: 16, color: colors.primary, marginTop: 6 },
@@ -250,5 +251,5 @@ function makeStyles(colors: AppColors, lang: string) {
     },
     stripValue: { fontFamily: f.display, fontSize: 20, color: colors.text },
     stripLabel: { fontFamily: f.body, fontSize: 14, color: colors.textMuted },
-  });
+  }));
 }

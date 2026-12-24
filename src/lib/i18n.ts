@@ -57,6 +57,7 @@ const EN = {
   // ── Common ────────────────────────────────────────────────────────
   'common.tryAgain': 'Try again',
   'common.cancel': 'Cancel',
+  'common.back': 'Back',
   'common.days': 'days',
   'common.min': 'min',
 
@@ -183,7 +184,7 @@ const EN = {
   'ob.s1Title': 'Finish the whole Quran',
   'ob.s1Sub': 'A few ayahs a day, read or heard, until you reach the last page.',
   'ob.s2Title': 'Pray every prayer on time',
-  'ob.s2Sub': 'Prayer times for where you are, with adhan reminders and alarms that ring.',
+  'ob.s2Sub': 'Prayer times for where you are, with prayer reminders and alarms that ring.',
   'ob.s3Title': 'Understand what you read',
   'ob.s3Sub': 'Every ayah in Arabic, with its meaning and how to say it.',
   'ob.setup': "Let's set up DeenQuest for you.",
@@ -514,6 +515,9 @@ const EN = {
   'pr.deleteNeedPassword': 'Enter your password to confirm.',
   'pr.deleteWrongPassword': 'That password is not correct.',
   'pr.deleteTooMany': 'Too many attempts. Try again in a few minutes.',
+  'pr.durY': '{y}y',
+  'pr.durM': '{m}m',
+  'pr.durD': '{d}d',
   'pr.deleteOffline': 'No connection. Try again once you are online.',
   'pr.deleteCancelled': 'Cancelled. Nothing was deleted.',
   'pr.deleteFailed': 'Could not delete the account. Please try again.',
@@ -559,6 +563,7 @@ export type StringKey = keyof typeof EN;
 const BN: Record<StringKey, string> = {
   'common.tryAgain': 'আবার চেষ্টা করুন',
   'common.cancel': 'বাতিল',
+  'common.back': 'পেছনে',
   'common.days': 'দিন',
   'common.min': 'মিনিট',
 
@@ -683,7 +688,7 @@ const BN: Record<StringKey, string> = {
   'ob.s1Title': 'পুরো কুরআন খতম করুন',
   'ob.s1Sub': 'প্রতিদিন কয়েকটি আয়াত পড়ুন বা শুনুন, শেষ পৃষ্ঠা পর্যন্ত।',
   'ob.s2Title': 'প্রতিটি নামাজ সময়মতো',
-  'ob.s2Sub': 'আপনার অবস্থানের নামাজের সময়, আজানের রিমাইন্ডার আর এমন অ্যালার্ম যা বাজবেই।',
+  'ob.s2Sub': 'আপনার অবস্থানের নামাজের সময়, নামাজের রিমাইন্ডার আর এমন অ্যালার্ম যা বাজবেই।',
   'ob.s3Title': 'যা পড়ছেন তা বুঝুন',
   'ob.s3Sub': 'প্রতিটি আয়াত আরবিতে, অর্থ ও উচ্চারণসহ।',
   'ob.setup': 'চলুন, আপনার জন্য DeenQuest সাজাই।',
@@ -997,6 +1002,9 @@ const BN: Record<StringKey, string> = {
   'pr.deleteNeedPassword': 'নিশ্চিত করতে পাসওয়ার্ড দিন।',
   'pr.deleteWrongPassword': 'পাসওয়ার্ডটি সঠিক নয়।',
   'pr.deleteTooMany': 'অনেকবার চেষ্টা হয়েছে। কয়েক মিনিট পর আবার চেষ্টা করুন।',
+  'pr.durY': '{y} বছর',
+  'pr.durM': '{m} মাস',
+  'pr.durD': '{d} দিন',
   'pr.deleteOffline': 'ইন্টারনেট সংযোগ নেই। অনলাইনে এসে আবার চেষ্টা করুন।',
   'pr.deleteCancelled': 'বাতিল হয়েছে। কিছুই মোছা হয়নি।',
   'pr.deleteFailed': 'অ্যাকাউন্ট মোছা যায়নি। আবার চেষ্টা করুন।',

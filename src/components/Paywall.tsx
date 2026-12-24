@@ -24,7 +24,7 @@ import { imageFor, textFor, type FeedStory } from '../lib/feed';
 import { APPLE_EULA_URL, PRIVACY_POLICY_URL } from '../lib/legal';
 import { FALLBACK_PRICES } from '../lib/premium-config';
 import { scheduleTrialReminder } from '../lib/trial-reminder';
-import { type AppColors, fontsFor, RADIUS } from '../theme';
+import { type AppColors, fontsFor, RADIUS, fitLines } from '../theme';
 
 type Plan = 'weekly' | 'monthly' | 'lifetime';
 export type PaywallVariant = 'story' | 'onboarding' | 'lifetime';
@@ -439,7 +439,7 @@ function PlanRow({
 
 function makeStyles(colors: AppColors, lang: string) {
   const f = fontsFor(lang);
-  return StyleSheet.create({
+  return StyleSheet.create(fitLines({
     root: { flex: 1, backgroundColor: colors.bg },
     topBar: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 22, marginBottom: 6 },
     close: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
@@ -497,7 +497,7 @@ function makeStyles(colors: AppColors, lang: string) {
     links: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10, marginTop: 8 },
     link: { fontFamily: f.semi, fontSize: 13, color: colors.textSub, textDecorationLine: 'underline' },
     linkSep: { color: colors.textMuted },
-  });
+  }));
 }
 
 /**

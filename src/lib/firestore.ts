@@ -41,7 +41,8 @@ export function newUserDoc(name: string, email: string) {
     createdAt: new Date().toISOString(),
     lastActive: new Date().toISOString(),
     lastSessionDate: '',
-    timePerDay: null,
+    // No timePerDay here: the plan is saved separately (saveUserPlan) and can
+    // land before this document is written, so creating it must not reset it.
     quranProgress: { surahNumber: 1, ayahNumber: 1 },
     sessionDate: '',
     sessionsToday: 0,
@@ -77,21 +78,27 @@ export async function getUserProfile(uid: string): Promise<UserProfile | null> {
   return snap.exists() ? ({ id: snap.id, ...snap.data() } as UserProfile) : null;
 }
 
-/** Save the chosen daily-time plan and seed Quran progress at the start. */
+/**
+ * Save the chosen daily-time plan and seed Quran progress at the start.
+ *
+ * Merges rather than updates: right after an Apple/Google sign-in this runs
+ * while the profile document may not exist yet, and `updateDoc` would throw
+ * (silently losing the plan the user picked in onboarding).
+ */
 export async function saveUserPlan(uid: string, timePerDay: TimePerDay) {
   const ref = doc(db, 'users', uid);
   const snap = await getDoc(ref);
   const hasProgress = snap.exists() && snap.data().quranProgress;
-  await updateDoc(ref, {
+  await setDoc(ref, {
     timePerDay,
     lastActive: new Date().toISOString(),
     ...(hasProgress ? {} : { quranProgress: { surahNumber: 1, ayahNumber: 1 } }),
-  });
+  }, { merge: true });
 }
 
 /** Change the daily-time plan without touching progress/streak. */
 export async function updateUserPlan(uid: string, timePerDay: TimePerDay) {
-  await updateDoc(doc(db, 'users', uid), { timePerDay, lastActive: new Date().toISOString() });
+  await setDoc(doc(db, 'users', uid), { timePerDay, lastActive: new Date().toISOString() }, { merge: true });
 }
 
 export async function updateQuranProgress(uid: string, surahNumber: number, ayahNumber: number) {

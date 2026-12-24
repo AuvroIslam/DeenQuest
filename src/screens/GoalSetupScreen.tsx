@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { saveUserPlan } from '../lib/firestore';
 import { triggerHaptic } from '../lib/haptics';
-import { fontsFor, RADIUS, type AppColors } from '../theme';
+import { fontsFor, RADIUS, type AppColors, fitLines } from '../theme';
 import { TimePerDay } from '../types';
 import { PENDING_PLAN_KEY } from './OnboardingScreen';
 
@@ -102,7 +102,7 @@ export default function GoalSetupScreen({ uid, onDone }: { uid: string; onDone: 
 
 function makeStyles(colors: AppColors, lang: string) {
   const f = fontsFor(lang);
-  return StyleSheet.create({
+  return StyleSheet.create(fitLines({
     safe: { flex: 1, backgroundColor: colors.bg },
     center: { alignItems: 'center', justifyContent: 'center' },
     scroll: { padding: 20, gap: 24, flexGrow: 1, justifyContent: 'center' },
@@ -120,5 +120,5 @@ function makeStyles(colors: AppColors, lang: string) {
     timeCircle: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
     timeNum: { fontFamily: f.display, fontSize: 22, lineHeight: 26, color: colors.primary },
     timeUnit: { fontFamily: f.semi, fontSize: 11, color: colors.textMuted },
-  });
+  }));
 }

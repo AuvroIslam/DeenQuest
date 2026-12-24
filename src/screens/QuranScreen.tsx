@@ -1,7 +1,7 @@
-import { BookOpen, Bookmark, BookmarkCheck, ChevronRight, Pause, Play, Search } from 'lucide-react-native';
+import { BookOpen, Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Pause, Play, Search } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, FlatList, Pressable,
+  ActivityIndicator, FlatList, I18nManager, Pressable,
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,7 +10,7 @@ import { useTheme } from '../context/ThemeContext';
 import { getBookmarks, toggleBookmark } from '../lib/firestore';
 import { AyahQueuePlayer, formatRate, nextRate } from '../lib/quran-audio';
 import { getSurah, getSurahList, SurahAyah, SurahMeta } from '../services/quran-api';
-import { fontsFor, RADIUS, type AppColors } from '../theme';
+import { fontsFor, RADIUS, type AppColors, fitLines } from '../theme';
 import { Icon } from '../components/Icon';
 import BookmarkCollectionModal from '../components/BookmarkCollectionModal';
 
@@ -141,11 +141,18 @@ export default function QuranScreen() {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.surahHeader}>
+          {/* A plain left chevron: the old right chevron rotated by a style
+              transform never drew on iOS, which left no visible way back. */}
           <Pressable
             onPress={() => { stopAudio(); setSelectedChapter(null); }}
             style={styles.backBtn}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={t('common.back')}
           >
-            <ChevronRight size={20} color={colors.primary} style={{ transform: [{ rotate: '180deg' }] }} />
+            {I18nManager.isRTL
+              ? <ChevronRight size={24} color={colors.primary} />
+              : <ChevronLeft size={24} color={colors.primary} />}
           </Pressable>
           <View style={styles.surahHeaderText}>
             <Text style={styles.surahHeaderName} numberOfLines={1}>{selectedChapter.englishName}</Text>
@@ -374,7 +381,7 @@ function AyahCard({ ayah, isSelected, isPlaying, isLoading, isBookmarked, onPlay
 
 function makeStyles(colors: AppColors, lang: string) {
   const f = fontsFor(lang);
-  return StyleSheet.create({
+  return StyleSheet.create(fitLines({
     safe: { flex: 1, backgroundColor: colors.bg },
     header: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 2 },
     title: { fontFamily: f.display, fontSize: 40, lineHeight: 46, color: colors.text, letterSpacing: -0.8 },
@@ -408,7 +415,10 @@ function makeStyles(colors: AppColors, lang: string) {
       paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.bg,
       borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line,
     },
-    backBtn: { padding: 4 },
+    backBtn: {
+      width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center',
+      backgroundColor: colors.surface,
+    },
     surahHeaderText: { flex: 1, minWidth: 0 },
 
     rateBtn: {
@@ -458,5 +468,5 @@ function makeStyles(colors: AppColors, lang: string) {
     actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 4 },
     actionBtnText: { fontFamily: f.semi, color: colors.textMuted, fontSize: 13 },
     actionBtnTextActive: { color: colors.primary },
-  });
+  }));
 }

@@ -22,7 +22,7 @@ import { LANGUAGES, type StringKey } from '../lib/i18n';
 import { geocodeCity, getDeviceLocation } from '../lib/location';
 import { getPrayerSettings, setPrayerLocation, setPrayerSettings } from '../lib/prayer-storage';
 import { syncPrayerData } from '../lib/prayer-sync';
-import { fontsFor, RADIUS, type AppColors } from '../theme';
+import { fontsFor, RADIUS, type AppColors, fitLines, FONTS } from '../theme';
 import type { TimePerDay } from '../types';
 import { applyDirection, restartApp } from '../lib/layout-direction';
 
@@ -635,7 +635,7 @@ function TextButton({ styles, label, onPress }: { styles: S; label: string; onPr
 
 function makeStyles(colors: AppColors, lang: string) {
   const f = fontsFor(lang);
-  return StyleSheet.create({
+  return StyleSheet.create(fitLines({
     safe: { flex: 1, backgroundColor: colors.bg },
     body: { flex: 1 },
     center: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 28, gap: 14 },
@@ -681,7 +681,8 @@ function makeStyles(colors: AppColors, lang: string) {
     checkOn: { backgroundColor: colors.primary, borderColor: colors.primary },
 
     minutesBlock: { alignItems: 'center', marginTop: 36 },
-    minutesNum: { fontFamily: f.display, fontSize: 112, lineHeight: 120, color: colors.text, fontVariant: ['tabular-nums'] },
+    // Digits stay Latin in every language, so big numbers keep the Latin face.
+    minutesNum: { fontFamily: FONTS.display, fontSize: 112, lineHeight: 120, color: colors.text, fontVariant: ['tabular-nums'] },
     minutesUnit: { fontFamily: f.semi, fontSize: 17, color: colors.textMuted },
     stepper: {
       flexDirection: 'row', marginTop: 36, padding: 6, gap: 6,
@@ -735,5 +736,5 @@ function makeStyles(colors: AppColors, lang: string) {
     textBtnText: { fontFamily: f.semi, fontSize: 16, color: colors.textMuted },
     disabled: { opacity: 0.4 },
     pressed: { opacity: 0.85, transform: [{ scale: 0.985 }] },
-  });
+  }));
 }

@@ -10,7 +10,7 @@ import { completeReadingSession, getUserProfile } from '../lib/firestore';
 import { triggerHaptic } from '../lib/haptics';
 import { getSurahList } from '../services/quran-api';
 import { AYAHS_PER_SESSION, normalizeTimePerDay, TimePerDay } from '../types';
-import { DEPTH, fontsFor, RADIUS } from '../theme';
+import { DEPTH, fontsFor, RADIUS, fitLines } from '../theme';
 import { Icon } from '../components/Icon';
 
 export default function ReadingSessionScreen() {
@@ -66,7 +66,7 @@ export default function ReadingSessionScreen() {
   const ayahCount = AYAHS_PER_SESSION[timePerDay];
 
   const f = fontsFor(lang);
-  const styles = useMemo(() => StyleSheet.create({
+  const styles = useMemo(() => StyleSheet.create(fitLines({
     safe: { flex: 1, backgroundColor: colors.bg },
     header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
     closeBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
@@ -85,7 +85,7 @@ export default function ReadingSessionScreen() {
     btnPrimaryText: { fontFamily: f.bold, color: colors.onPrimary, fontSize: 17 },
     btnGhost: { height: 48, alignItems: 'center', justifyContent: 'center', width: '100%' },
     btnGhostText: { fontFamily: f.bold, color: colors.primary, fontSize: 16 },
-  }), [colors, f]);
+  })), [colors, f]);
 
   if (loading) {
     return (

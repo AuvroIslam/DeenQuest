@@ -70,7 +70,27 @@ const OPENING = [
   'why-say-salam',
 ];
 const opening = OPENING.map((id) => cards.find((c) => c.id === id)).filter(Boolean);
-const rest = cards.filter((c) => !OPENING.includes(c.id));
+
+// The hardest topics are answered honestly, but never in the first screenful
+// a new reader (or an App Store reviewer) swipes through: none before card
+// DEFER_FROM, then one every DEFER_GAP cards.
+const DEFERRED = [
+  'aishas-age-at-marriage',
+  'why-four-wives',
+  'did-islam-allow-slavery',
+  'kill-them-wherever-you-find-them',
+  'why-the-prophet-had-more-than-four-wives',
+  'why-cant-a-woman-have-two-husbands',
+  'the-boy-and-the-king',
+  'what-islam-says-about-leaving-islam',
+  'what-happened-to-banu-qurayza',
+  'why-blasphemy-is-taken-so-seriously',
+  'why-hudud-punishments-are-so-harsh',
+];
+const DEFER_FROM = 45;
+const DEFER_GAP = 4;
+const deferred = DEFERRED.map((id) => cards.find((c) => c.id === id)).filter(Boolean);
+const rest = cards.filter((c) => !OPENING.includes(c.id) && !DEFERRED.includes(c.id));
 
 // After the opening, three lanes taken in turn.
 const lanes = {
@@ -85,6 +105,7 @@ while (Object.values(lanes).some((l) => l.length)) {
     if (next) order.push(next);
   }
 }
+deferred.forEach((c, i) => order.splice(Math.min(order.length, DEFER_FROM - 1 + i * DEFER_GAP), 0, c));
 
 const stories = order.map((c) => ({
   id: c.id,

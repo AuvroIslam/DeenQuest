@@ -5,15 +5,13 @@ import {
 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SlideUp } from '../components/SlideUp';
-import {
-  ActivityIndicator, Modal, Pressable, RefreshControl,
-  ScrollView, StyleSheet, Switch, Text, TextInput, View,
-} from 'react-native';
+import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import AlarmReliabilitySheet from '../components/AlarmReliabilitySheet';
 import PrayerAlarmSheet from '../components/PrayerAlarmSheet';
 import SalahAlarmStatus from '../components/SalahAlarmStatus';
 import { useTheme } from '../context/ThemeContext';
+import { Toggle } from '../components/Toggle';
 import { formatLeft } from '../lib/i18n';
 import { useAlarmHealth } from '../lib/alarm-health';
 import { geocodeCity, getDeviceLocation } from '../lib/location';
@@ -28,7 +26,7 @@ import {
   AlarmWindow, buildPrayerWindows, CALC_METHODS, getActivePrayer, getNextPrayer,
   MADHABS, makruhForPrayer, PrayerWindow, RawTimings, tahajjudWindow, to12h,
 } from '../services/prayer-api';
-import { fontsFor, RADIUS, type AppColors } from '../theme';
+import { fontsFor, RADIUS, type AppColors, fitLines, FONTS } from '../theme';
 import { ArchCard } from '../components/ArchCard';
 
 function dateTo12h(d: Date): string {
@@ -116,8 +114,11 @@ export default function SalahScreen() {
 
   const saveSettings = async (next: PrayerSettings) => {
     // Turning notifications on is the one tap that may ask for permission.
+    // If the person says no, the switch goes back off instead of claiming
+    // reminders that will never be shown.
     if (next.notificationsEnabled && !settings.notificationsEnabled) {
-      await requestNotificationPermission().catch(() => false);
+      const granted = await requestNotificationPermission().catch(() => false);
+      if (!granted) next = { ...next, notificationsEnabled: false };
     }
     setSettings(next);
     await setPrayerSettings(next);
@@ -193,7 +194,7 @@ export default function SalahScreen() {
           {raw && (
             <View style={styles.locRow}>
               <MapPin size={12} color={colors.textMuted} />
-              <Text style={styles.locText} numberOfLines={1}>{raw.locationLabel}</Text>
+              <Text style={styles.locText} numberOfLines={1}>{raw.locationLabel === 'My location' ? t('widget.myLocation') : raw.locationLabel}</Text>
             </View>
           )}
         </View>
@@ -592,11 +593,10 @@ function SettingsSheet({
                 <AlarmClock size={16} color={colors.primary} />
                 <Text style={styles.sheetRowLabel}>{t('salah.notifyAt')}</Text>
               </View>
-              <Switch
+              <Toggle
                 value={settings.notificationsEnabled}
                 onValueChange={(v) => onChange({ ...settings, notificationsEnabled: v })}
-                trackColor={{ false: colors.cardBorder, true: colors.primaryLight }}
-                thumbColor={settings.notificationsEnabled ? colors.primary : colors.white}
+                accessibilityLabel={t('salah.notifyAt')}
               />
             </View>
             <SalahAlarmStatus colors={colors} enabled={settings.notificationsEnabled} />
@@ -619,7 +619,7 @@ function SettingsSheet({
 
 function makeStyles(colors: AppColors, lang: string) {
   const f = fontsFor(lang);
-  return StyleSheet.create({
+  return StyleSheet.create(fitLines({
     safe: { flex: 1, backgroundColor: colors.bg },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 32 },
     dimText: { fontFamily: f.body, color: colors.textMuted, fontSize: 15, textAlign: 'center' },
@@ -645,7 +645,7 @@ function makeStyles(colors: AppColors, lang: string) {
       flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14,
       backgroundColor: 'rgba(14,26,22,0.12)', borderRadius: RADIUS.full, paddingHorizontal: 16, height: 40,
     },
-    heroCount: { fontFamily: f.display, color: colors.onPrimary, fontSize: 20, fontVariant: ['tabular-nums'] },
+    heroCount: { fontFamily: FONTS.display, color: colors.onPrimary, fontSize: 20, fontVariant: ['tabular-nums'] },
     heroActive: { fontFamily: f.semi, color: colors.onPrimary, opacity: 0.8, fontSize: 13, marginTop: 12, textAlign: 'center' },
 
     hijri: { fontFamily: f.semi, color: colors.textMuted, fontSize: 14, textAlign: 'center', marginVertical: 4 },
@@ -765,5 +765,5 @@ function makeStyles(colors: AppColors, lang: string) {
     segmentTextActive: { color: colors.primary },
     muteRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 6, paddingVertical: 8 },
     muteLabel: { fontFamily: f.semi, color: colors.text, fontSize: 15 },
-  });
+  }));
 }

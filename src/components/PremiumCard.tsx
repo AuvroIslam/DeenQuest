@@ -9,7 +9,7 @@ import { Image, Linking, Platform, Pressable, StyleSheet, Text, View } from 'rea
 import { usePremium } from '../context/PremiumContext';
 import { useTheme } from '../context/ThemeContext';
 import { FALLBACK_PRICES } from '../lib/premium-config';
-import { type AppColors, fontsFor, RADIUS } from '../theme';
+import { type AppColors, fontsFor, RADIUS, fitLines } from '../theme';
 import { Paywall, planPricing, type PaywallVariant } from './Paywall';
 
 const APP_ICON = require('../../assets/icon.png');
@@ -138,7 +138,7 @@ function Row({ styles, colors, icon: IconCmp, label, onPress, disabled }: {
 
 function makeStyles(colors: AppColors, lang: string) {
   const f = fontsFor(lang);
-  return StyleSheet.create({
+  return StyleSheet.create(fitLines({
     wrap: { marginHorizontal: 20, marginBottom: 24, gap: 12 },
     card: { padding: 18, borderRadius: RADIUS.xl, backgroundColor: colors.surface },
     label: { fontFamily: f.bold, fontSize: 15, color: colors.text, marginBottom: 12 },
@@ -159,5 +159,5 @@ function makeStyles(colors: AppColors, lang: string) {
     row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14 },
     rowText: { flex: 1, fontFamily: f.semi, fontSize: 16, color: colors.text },
     note: { fontFamily: f.body, fontSize: 13, color: colors.textMuted, textAlign: 'center' },
-  });
+  }));
 }

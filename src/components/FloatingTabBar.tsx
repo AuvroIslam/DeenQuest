@@ -4,11 +4,11 @@
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, I18nManager, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
 import type { StringKey } from '../lib/i18n';
-import { type AppColors, fontsFor, RADIUS } from '../theme';
+import { type AppColors, fontsFor, RADIUS, fitLines } from '../theme';
 import { Icon, type IconName } from './Icon';
 
 // The Salah tab keeps the app's original line drawing of a person in prayer
@@ -46,7 +46,8 @@ export function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
 
   useEffect(() => {
     if (!itemWidth) return;
-    const to = INNER + activeIndex * itemWidth;
+    // In RTL `left: 0` is laid out as the right edge, so the pill slides the other way.
+    const to = (INNER + activeIndex * itemWidth) * (I18nManager.isRTL ? -1 : 1);
     if (reduceMotion) x.setValue(to);
     else Animated.spring(x, { toValue: to, useNativeDriver: true, damping: 18, stiffness: 220, mass: 0.7 }).start();
   }, [activeIndex, itemWidth, reduceMotion, x]);
@@ -104,7 +105,7 @@ export function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
 
 function makeStyles(colors: AppColors, lang: string) {
   const f = fontsFor(lang);
-  return StyleSheet.create({
+  return StyleSheet.create(fitLines({
     wrap: { paddingHorizontal: SIDE, paddingTop: 8, backgroundColor: 'transparent' },
     bar: {
       height: BAR_HEIGHT,
@@ -128,5 +129,5 @@ function makeStyles(colors: AppColors, lang: string) {
     prayIcon: { width: 25, height: 25 },
     label: { fontFamily: f.semi, fontSize: 11, color: colors.textMuted },
     labelOn: { color: colors.primary },
-  });
+  }));
 }

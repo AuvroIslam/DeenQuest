@@ -9,7 +9,7 @@ import { isBookmarked, toggleBookmark } from '../lib/firestore';
 import { triggerHaptic } from '../lib/haptics';
 import { AyahQueuePlayer, formatRate, nextRate } from '../lib/quran-audio';
 import { getSurah } from '../services/quran-api';
-import { fontsFor, RADIUS } from '../theme';
+import { fontsFor, RADIUS, fitLines } from '../theme';
 import BookmarkCollectionModal from './BookmarkCollectionModal';
 
 interface AyahData {
@@ -176,7 +176,7 @@ export default function QuranReadingSession({ surahName, surahNumber, startAyah,
   const allRead = ayahs.length > 0 && ayahs.every((a) => a.read);
 
   const f = fontsFor(lang);
-  const styles = useMemo(() => StyleSheet.create({
+  const styles = useMemo(() => StyleSheet.create(fitLines({
     container: { paddingHorizontal: 20, paddingTop: 8, gap: 12, paddingBottom: 40 },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },
     loadingText: { fontFamily: f.body, color: colors.textMuted, fontSize: 15 },
@@ -221,7 +221,7 @@ export default function QuranReadingSession({ surahName, surahNumber, startAyah,
     },
     completeBtnDim: { opacity: 0.6 },
     completeBtnText: { fontFamily: f.bold, color: colors.onPrimary, fontSize: 17 },
-  }), [colors, f]);
+  })), [colors, f]);
 
   if (loading) {
     return (

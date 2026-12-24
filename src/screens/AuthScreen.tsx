@@ -26,7 +26,7 @@ import { APPLE_CANCELLED, appleSignInAvailable, getAppleCredential } from '../li
 import { auth, db } from '../lib/firebase';
 import { attachAccount, newGuestDoc, newUserDoc } from '../lib/firestore';
 import { useTheme } from '../context/ThemeContext';
-import { fontsFor, RADIUS } from '../theme';
+import { fontsFor, RADIUS, fitLines } from '../theme';
 import { ArchCard } from '../components/ArchCard';
 import { Icon } from '../components/Icon';
 
@@ -46,7 +46,7 @@ async function saveProviderUser(user: FirebaseUser, fallbackName?: string | null
   const userRef = doc(db, 'users', user.uid);
   const snap = await getDoc(userRef);
   if (!snap.exists()) {
-    await setDoc(userRef, newUserDoc(name, email));
+    await setDoc(userRef, newUserDoc(name, email), { merge: true });
   } else if (snap.data().guest) {
     await attachAccount(user.uid, name, email);
   } else {
@@ -147,7 +147,7 @@ export default function AuthScreen({ onClose }: { onClose?: () => void } = {}) {
       } else if (mode === 'signup') {
         const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
         if (name.trim()) await updateProfile(cred.user, { displayName: name.trim() });
-        await setDoc(doc(db, 'users', cred.user.uid), newUserDoc(name.trim(), email.trim()));
+        await setDoc(doc(db, 'users', cred.user.uid), newUserDoc(name.trim(), email.trim()), { merge: true });
       } else {
         await signInWithEmailAndPassword(auth, email.trim(), password);
       }
@@ -227,7 +227,7 @@ export default function AuthScreen({ onClose }: { onClose?: () => void } = {}) {
     setLoading(true);
     try {
       const cred = await signInAnonymously(auth);
-      await setDoc(doc(db, 'users', cred.user.uid), newGuestDoc());
+      await setDoc(doc(db, 'users', cred.user.uid), newGuestDoc(), { merge: true });
     } catch (e: any) {
       setError(e?.code === 'auth/network-request-failed' ? t('auth.errOffline') : t('auth.errGeneric'));
       setLoading(false);
@@ -242,7 +242,7 @@ export default function AuthScreen({ onClose }: { onClose?: () => void } = {}) {
   };
 
   const f = fontsFor(lang);
-  const styles = useMemo(() => StyleSheet.create({
+  const styles = useMemo(() => StyleSheet.create(fitLines({
     safe: { flex: 1, backgroundColor: colors.bg },
     bg: { flex: 1 },
     flex: { flex: 1 },
@@ -299,7 +299,7 @@ export default function AuthScreen({ onClose }: { onClose?: () => void } = {}) {
     googleG: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
     googleGText: { fontFamily: f.bold, color: colors.text, fontSize: 14 },
     googleBtnText: { fontFamily: f.bold, color: colors.text, fontSize: 16 },
-  }), [colors, f]);
+  })), [colors, f]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
