@@ -10,7 +10,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.deenquest.mobile",
-      "buildNumber": "7",
+      "buildNumber": "8",
       "appleTeamId": "96V45L8YHB",
       "googleServicesFile": "./GoogleService-Info.plist",
       "usesAppleSignIn": true,
