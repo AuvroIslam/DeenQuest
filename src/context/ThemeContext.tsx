@@ -30,7 +30,7 @@ interface ThemeContextValue {
   setReciteRate: (rate: ReciteRate) => void;
   /** UI language. Quran translation is a separate choice — see translationId. */
   lang: Lang;
-  setLang: (lang: Lang) => void;
+  setLang: (lang: Lang, opts?: { deferRestart?: boolean }) => void;
   /** Look up a UI string in the current language. */
   t: (key: StringKey, vars?: TVars) => string;
   /** A prayer's name in the current language. */
@@ -138,8 +138,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
    * English default. Anyone who has deliberately chosen an edition keeps it.
    * Moving between a left-to-right and a right-to-left language restarts the
    * app, because Android only mirrors the layout on a fresh start.
+   * Onboarding passes `deferRestart` (its progress lives in React state, so a
+   * restart would send the user back to the intro) and restarts at the end.
    */
-  const setLang = useCallback((next: Lang) => {
+  const setLang = useCallback((next: Lang, opts?: { deferRestart?: boolean }) => {
     setLangState(next);
     // The alarm screen and notifications are drawn natively from labels handed
     // down with the schedule, so re-send them once the new language is stored.
@@ -153,7 +155,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       .catch(() => {})
       .finally(() => {
         // Give the translation choice a moment to be stored before the restart.
-        if (needsRestart) setTimeout(restartApp, 400);
+        if (needsRestart && !opts?.deferRestart) setTimeout(restartApp, 400);
       });
   }, [translationId, setTranslationId]);
 

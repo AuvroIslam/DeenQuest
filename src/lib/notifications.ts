@@ -7,7 +7,7 @@
 // prayer's time arrives, and a real ringing alarm at any time inside the window
 // that the user set for themselves.
 import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import { PRAYER_ORDER, RawTimings } from '../services/prayer-api';
 import type { PrayerSettings } from './prayer-storage';
 import { nativeRemindersAvailable, syncSalahReminders } from './salah-reminders';
@@ -41,14 +41,27 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export async function requestNotificationPermission(): Promise<boolean> {
-  if (Platform.OS === 'android') {
-    for (const old of LEGACY_ALARM_CHANNELS) {
-      await Notifications.deleteNotificationChannelAsync(old).catch(() => {});
-    }
+async function removeLegacyChannels(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  for (const old of LEGACY_ALARM_CHANNELS) {
+    await Notifications.deleteNotificationChannelAsync(old).catch(() => {});
   }
-  const { status: existing } = await Notifications.getPermissionsAsync();
-  if (existing === 'granted') return true;
+}
+
+/**
+ * Ask for notification permission. Call this ONLY from something the person
+ * just tapped (the onboarding step, the Salah notification switch): App Store
+ * 5.1.1(iv) and 4.5.4 reject a system prompt that appears out of context. If
+ * the system will not show the prompt again, open the app's settings instead.
+ */
+export async function requestNotificationPermission(): Promise<boolean> {
+  await removeLegacyChannels();
+  const current = await Notifications.getPermissionsAsync();
+  if (current.status === 'granted') return true;
+  if (!current.canAskAgain) {
+    Linking.openSettings().catch(() => {});
+    return false;
+  }
   const { status } = await Notifications.requestPermissionsAsync();
   return status === 'granted';
 }
@@ -69,10 +82,11 @@ export async function schedulePrayerNotifications(
   settings: PrayerSettings,
 ): Promise<void> {
   if (nativeRemindersAvailable() || Platform.OS === 'ios') {
-    // Android: notification permission is separate from exact-alarm
-    // permission. Without it the chain still runs, the reminders just are not
+    // Never asks for permission: this runs from background syncs (launch,
+    // resume, screen focus), where a system prompt would come out of nowhere.
+    // Without permission the schedule still runs, the reminders just are not
     // displayed, so the user starts seeing them the moment they grant it.
-    if (settings.notificationsEnabled) await requestNotificationPermission();
+    await removeLegacyChannels();
     await syncSalahReminders(settings).catch(() => {});
   }
 }

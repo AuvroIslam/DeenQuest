@@ -21,7 +21,11 @@ const FIX_TIMEOUT_MS = 12_000;
 const LAST_KNOWN_MAX_AGE_MS = 30 * 60 * 1000;
 const GEOCODE_TIMEOUT_MS = 5_000;
 
-async function reverseLabel(latitude: number, longitude: number): Promise<string> {
+async function reverseLabel(lat: number, lng: number): Promise<string> {
+  // Only a city name is wanted, so the map service gets the same 2-decimal
+  // (~1 km) position the app stores, never the precise fix.
+  const latitude = Math.round(lat * 100) / 100;
+  const longitude = Math.round(lng * 100) / 100;
   try {
     const places = (await withTimeout(Location.reverseGeocodeAsync({ latitude, longitude }), GEOCODE_TIMEOUT_MS)) ?? [];
     const p = places[0];

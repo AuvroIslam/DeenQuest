@@ -8,6 +8,7 @@ import { ActivityIndicator, AppState, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { PremiumProvider } from './src/context/PremiumContext';
+import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { LaunchOffer } from './src/components/LaunchOffer';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import { followDeviceLocation } from './src/lib/location';
@@ -108,7 +109,9 @@ function ThemedApp() {
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
-        <RootNavigator />
+        <ErrorBoundary>
+          <RootNavigator />
+        </ErrorBoundary>
       </View>
     </>
   );

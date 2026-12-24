@@ -8,8 +8,8 @@ import * as Notifications from 'expo-notifications';
 import { ArrowLeft, Bell, Check, MapPin, Search } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AccessibilityInfo, ActivityIndicator, Animated, Easing, Image, Pressable,
-  StyleSheet, Text, TextInput, View,
+  AccessibilityInfo, ActivityIndicator, Animated, Easing, Image, Platform, Pressable,
+  ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArchCard } from '../components/ArchCard';
@@ -20,10 +20,11 @@ import { useTheme } from '../context/ThemeContext';
 import { triggerHaptic } from '../lib/haptics';
 import { LANGUAGES, type StringKey } from '../lib/i18n';
 import { geocodeCity, getDeviceLocation } from '../lib/location';
-import { setPrayerLocation } from '../lib/prayer-storage';
+import { getPrayerSettings, setPrayerLocation, setPrayerSettings } from '../lib/prayer-storage';
 import { syncPrayerData } from '../lib/prayer-sync';
 import { fontsFor, RADIUS, type AppColors } from '../theme';
 import type { TimePerDay } from '../types';
+import { applyDirection, restartApp } from '../lib/layout-direction';
 
 export const ONBOARDING_KEY = '@deenquest_onboarded';
 /** The daily-minutes answer, applied to the account by GoalSetupScreen. */
@@ -120,6 +121,9 @@ export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
       [GOALS_KEY, JSON.stringify(goals)],
       [ONBOARDING_KEY, 'true'],
     ]).catch(() => {});
+    // A right-to-left language picked above only mirrors the layout after a
+    // restart, which was held back until onboarding is stored as done.
+    if (applyDirection(lang)) { restartApp(); return; }
     onDone();
   };
 
@@ -160,7 +164,7 @@ export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
                 colors={colors}
                 label={l.native}
                 selected={lang === l.id}
-                onPress={() => setLang(l.id)}
+                onPress={() => setLang(l.id, { deferRestart: true })}
               />
             ))}
           </Question>
@@ -377,12 +381,15 @@ function Interstitial({ styles, text, onDone }: { styles: S; text: string; onDon
 function Question({ styles, title, sub, children }: {
   styles: S; title: string; sub?: string; children: React.ReactNode;
 }) {
+  // Scrolls: 7 language pills under a two-line title do not fit a 667 pt
+  // window (iPhone SE, or an iPhone app on an iPad), and the last options
+  // would sit hidden under the Continue footer.
   return (
-    <View style={styles.question}>
+    <ScrollView style={styles.questionScroll} contentContainerStyle={styles.questionContent}>
       <Text style={styles.qTitle}>{title}</Text>
       {!!sub && <Text style={styles.qSub}>{sub}</Text>}
       <View style={styles.options}>{children}</View>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -446,7 +453,7 @@ function LocationStep({ styles, colors, onDone }: {
   };
 
   return (
-    <View style={styles.question}>
+    <ScrollView style={styles.questionScroll} contentContainerStyle={styles.questionContent}>
       <ArchCard style={styles.smallArch}>
         <Glyph name="pray" size={64} colors={colors} />
       </ArchCard>
@@ -485,10 +492,26 @@ function LocationStep({ styles, colors, onDone }: {
           </>
         )}
         {failed && <Text style={styles.error}>{t(failed === 'gps' ? 'ob.locGpsFailed' : 'ob.locFailed')}</Text>}
-        {!busy && <TextButton styles={styles} label={t('ob.notNow')} onPress={() => onDone(null)} />}
+        {/* iOS (App Store 5.1.1(iv)): no way out before the system prompt
+            has had its turn. Typing a city is the real alternative; "Not
+            now" appears only after something failed, so nobody is stuck. */}
+        {!busy && (Platform.OS !== 'ios' || failed) && (
+          <TextButton styles={styles} label={t('ob.notNow')} onPress={() => onDone(null)} />
+        )}
       </View>
-    </View>
+    </ScrollView>
   );
+}
+
+/**
+ * The person said no: record it, so no background sync or screen asks again
+ * on its own. The Salah screen's switch shows "off" and is the way back.
+ */
+async function turnOffPrayerNotifications(): Promise<void> {
+  const settings = await getPrayerSettings().catch(() => null);
+  if (settings?.notificationsEnabled) {
+    await setPrayerSettings({ ...settings, notificationsEnabled: false }).catch(() => {});
+  }
 }
 
 function NotifStep({ styles, colors, onDone }: { styles: S; colors: AppColors; onDone: () => void }) {
@@ -496,12 +519,17 @@ function NotifStep({ styles, colors, onDone }: { styles: S; colors: AppColors; o
   const [busy, setBusy] = useState(false);
   const ask = async () => {
     setBusy(true);
-    await Notifications.requestPermissionsAsync().catch(() => null);
+    const res = await Notifications.requestPermissionsAsync().catch(() => null);
+    if (res?.status !== 'granted') await turnOffPrayerNotifications();
     setBusy(false);
     onDone();
   };
+  const notNow = async () => {
+    await turnOffPrayerNotifications();
+    onDone();
+  };
   return (
-    <View style={styles.question}>
+    <ScrollView style={styles.questionScroll} contentContainerStyle={styles.questionContent}>
       {/* What the user is agreeing to, shown before Android asks. */}
       <View style={styles.mockNotif}>
         {/* The real app icon, as Android shows it on the notification. */}
@@ -517,10 +545,12 @@ function NotifStep({ styles, colors, onDone }: { styles: S; colors: AppColors; o
       <View style={styles.stack}>
         {busy
           ? <ActivityIndicator color={colors.primary} style={{ marginVertical: 18 }} />
-          : <PrimaryButton styles={styles} label={t('ob.notifOn')} onPress={ask} />}
-        {!busy && <TextButton styles={styles} label={t('ob.notNow')} onPress={onDone} />}
+          // iOS (App Store 5.1.1(iv)): a neutral "Continue" straight into the
+          // system prompt, which has its own "Don't Allow".
+          : <PrimaryButton styles={styles} label={t(Platform.OS === 'ios' ? 'ob.continue' : 'ob.notifOn')} onPress={ask} />}
+        {!busy && Platform.OS !== 'ios' && <TextButton styles={styles} label={t('ob.notNow')} onPress={notNow} />}
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -634,6 +664,8 @@ function makeStyles(colors: AppColors, lang: string) {
     note: { fontFamily: f.semi, fontSize: 15, color: colors.textMuted, textAlign: 'center' },
 
     question: { flex: 1, paddingHorizontal: 20, paddingTop: 28, gap: 8 },
+    questionScroll: { flex: 1 },
+    questionContent: { paddingHorizontal: 20, paddingTop: 28, paddingBottom: 16, gap: 8 },
     qTitle: { fontFamily: f.display, fontSize: 30, lineHeight: 36, color: colors.text, textAlign: 'center', letterSpacing: -0.5 },
     qSub: { fontFamily: f.body, fontSize: 16, lineHeight: 23, color: colors.textMuted, textAlign: 'center' },
     options: { gap: 10, marginTop: 22 },

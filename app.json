@@ -66,7 +66,7 @@
         "android.permission.SCHEDULE_EXACT_ALARM"
       ],
       "googleServicesFile": "./google-services.json",
-      "versionCode": 6,
+      "versionCode": 7,
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
@@ -104,7 +104,12 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "DeenQuest uses your location to calculate accurate prayer times for where you are."
+          "locationWhenInUsePermission": "DeenQuest uses your location to calculate accurate prayer times for where you are.",
+        "locationAlwaysAndWhenInUsePermission": "DeenQuest only uses your location while the app is open, to calculate prayer times for where you are.",
+        "locationAlwaysPermission": "DeenQuest only uses your location while the app is open, to calculate prayer times for where you are.",
+        "motionUsagePermission": false,
+        "locationFullAccuracyPermission": false,
+        "isIosReducedAccuracyByDefault": true
         }
       ],
       [

@@ -1,15 +1,20 @@
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
   GoogleAuthProvider,
+  linkWithCredential,
+  OAuthProvider,
+  signInAnonymously,
   signInWithCredential,
   signInWithEmailAndPassword,
   updateProfile,
+  type AuthCredential,
   type User as FirebaseUser,
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import * as AppleAuthentication from 'expo-apple-authentication';
-import { Check, Eye, EyeOff, Lock, Mail, User } from 'lucide-react-native';
+import { Check, Eye, EyeOff, Lock, Mail, User, X } from 'lucide-react-native';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator, KeyboardAvoidingView,
@@ -19,7 +24,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import PrivacyPolicyModal from '../components/PrivacyPolicyModal';
 import { APPLE_CANCELLED, appleSignInAvailable, getAppleCredential } from '../lib/apple-auth';
 import { auth, db } from '../lib/firebase';
-import { newUserDoc } from '../lib/firestore';
+import { attachAccount, newGuestDoc, newUserDoc } from '../lib/firestore';
 import { useTheme } from '../context/ThemeContext';
 import { fontsFor, RADIUS } from '../theme';
 import { ArchCard } from '../components/ArchCard';
@@ -27,24 +32,74 @@ import { Icon } from '../components/Icon';
 
 /**
  * Create the Firestore profile on first sign-in through a provider (Google,
- * Apple), or refresh the identity fields for a returning user.
+ * Apple), or refresh the identity fields for a returning user. A guest who
+ * just linked a provider keeps their document and gains name, email and the
+ * consent record.
  */
 async function saveProviderUser(user: FirebaseUser, fallbackName?: string | null): Promise<void> {
+  const name = user.displayName
+    ?? user.providerData.find((p) => p.displayName)?.displayName
+    ?? fallbackName ?? '';
+  const email = user.email ?? user.providerData.find((p) => p.email)?.email ?? '';
+  if (!user.displayName && name) await updateProfile(user, { displayName: name }).catch(() => {});
+
   const userRef = doc(db, 'users', user.uid);
   const snap = await getDoc(userRef);
   if (!snap.exists()) {
-    await setDoc(userRef, newUserDoc(user.displayName ?? fallbackName ?? '', user.email ?? ''));
+    await setDoc(userRef, newUserDoc(name, email));
+  } else if (snap.data().guest) {
+    await attachAccount(user.uid, name, email);
   } else {
     await updateDoc(userRef, {
-      name: user.displayName ?? fallbackName ?? snap.data().name ?? '',
-      email: user.email ?? snap.data().email ?? '',
+      name: name || snap.data().name || '',
+      email: email || snap.data().email || '',
       lastActive: new Date().toISOString(),
     });
   }
 }
 
-export default function AuthScreen() {
+/**
+ * Sign in with a provider credential. A guest links it instead, so the uid —
+ * and every bit of progress under it — carries over. If that Google/Apple
+ * account already has its own DeenQuest account, switch to it; the guest's
+ * progress stays behind on the anonymous uid.
+ */
+async function signInOrLink(
+  credential: AuthCredential,
+  fromError: (e: any) => AuthCredential | null,
+  freshCredential?: () => Promise<AuthCredential>,
+): Promise<FirebaseUser> {
+  const current = auth.currentUser;
+  if (current?.isAnonymous) {
+    try {
+      return (await linkWithCredential(current, credential)).user;
+    } catch (e: any) {
+      if (e?.code !== 'auth/credential-already-in-use' && e?.code !== 'auth/email-already-in-use') throw e;
+      try {
+        return (await signInWithCredential(auth, fromError(e) ?? credential)).user;
+      } catch (again) {
+        // An Apple identity token carries a single-use nonce, so the one the
+        // failed link spent can be refused here. Ask Apple for a new one.
+        if (!freshCredential) throw again;
+        return (await signInWithCredential(auth, await freshCredential())).user;
+      }
+    }
+  }
+  return (await signInWithCredential(auth, credential)).user;
+}
+
+/** Linking keeps the same User object; a token refresh tells the app it changed. */
+const announceUpgrade = () => auth.currentUser?.getIdToken(true).catch(() => {});
+
+/**
+ * Sign-in / sign-up. Shown full screen after onboarding, where it also offers
+ * "Continue without an account" (App Store 5.1.1(v): nothing in the app needs
+ * an account). Shown again from Profile with `onClose` when a guest decides to
+ * create an account — then every path links to the guest's uid.
+ */
+export default function AuthScreen({ onClose }: { onClose?: () => void } = {}) {
   const { colors, t, lang, isDark } = useTheme();
+  const upgrading = !!onClose && !!auth.currentUser?.isAnonymous;
   const [appleAvailable, setAppleAvailable] = useState(false);
   useEffect(() => { appleSignInAvailable().then(setAppleAvailable); }, []);
   // Most people arrive here straight from onboarding, so creating the account
@@ -64,27 +119,44 @@ export default function AuthScreen() {
   const [accepted, setAccepted] = useState(false);
   const [showPolicy, setShowPolicy] = useState(false);
 
+  // The email form asks for the tick. Google and Apple never do: a reviewer
+  // tapping Apple first must see Apple's sheet, not an error. The notice
+  // under those buttons says continuing means agreeing.
   const needsConsent = mode === 'signup' && !accepted;
 
   const handleSubmit = async () => {
     setError('');
     if (needsConsent) { setError(t('auth.errAccept')); return; }
     if (!email.trim() || !password.trim()) { setError(t('auth.errFields')); return; }
-    if (mode === 'signup' && !name.trim()) { setError(t('auth.errName')); return; }
     if (password.length < 6) { setError(t('auth.errPassword')); return; }
 
     setLoading(true);
     try {
-      if (mode === 'signup') {
+      const guest = auth.currentUser?.isAnonymous ? auth.currentUser : null;
+      if (mode === 'signup' && guest) {
+        const cred = await linkWithCredential(guest, EmailAuthProvider.credential(email.trim(), password));
+        // The account exists from here on; a failed profile write must not
+        // leave the modal open on an error that a retry can't get past.
+        try {
+          if (name.trim()) await updateProfile(cred.user, { displayName: name.trim() });
+          await attachAccount(cred.user.uid, name.trim(), email.trim());
+        } catch (err) {
+          console.warn('[auth] profile after link failed', err);
+        }
+        await announceUpgrade();
+      } else if (mode === 'signup') {
         const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-        await updateProfile(cred.user, { displayName: name.trim() });
+        if (name.trim()) await updateProfile(cred.user, { displayName: name.trim() });
         await setDoc(doc(db, 'users', cred.user.uid), newUserDoc(name.trim(), email.trim()));
       } else {
         await signInWithEmailAndPassword(auth, email.trim(), password);
       }
+      onClose?.();
     } catch (e: any) {
       const msg: Record<string, string> = {
         'auth/email-already-in-use': t('auth.errEmailInUse'),
+        'auth/credential-already-in-use': t('auth.errEmailInUse'),
+        'auth/network-request-failed': t('auth.errOffline'),
         'auth/user-not-found': t('auth.errUserNotFound'),
         'auth/wrong-password': t('auth.errWrongPassword'),
         'auth/invalid-email': t('auth.errInvalidEmail'),
@@ -99,16 +171,19 @@ export default function AuthScreen() {
 
   const handleGoogleSignIn = async () => {
     setError('');
-    if (needsConsent) { setError(t('auth.errAccept')); return; }
     setLoading(true);
     try {
       await GoogleSignin.hasPlayServices();
       const userInfo = await GoogleSignin.signIn();
       const idToken = userInfo.data?.idToken;
       if (!idToken) throw new Error('No ID token');
-      const credential = GoogleAuthProvider.credential(idToken);
-      const cred = await signInWithCredential(auth, credential);
-      await saveProviderUser(cred.user);
+      const user = await signInOrLink(
+        GoogleAuthProvider.credential(idToken),
+        (err) => GoogleAuthProvider.credentialFromError(err),
+      );
+      await saveProviderUser(user).catch((err) => console.warn('[auth] profile save failed', err));
+      await announceUpgrade();
+      onClose?.();
     } catch (e: any) {
       if (e.code === statusCodes.SIGN_IN_CANCELLED) {
         // user cancelled — do nothing
@@ -126,19 +201,35 @@ export default function AuthScreen() {
 
   const handleAppleSignIn = async () => {
     setError('');
-    if (needsConsent) { setError(t('auth.errAccept')); return; }
     setLoading(true);
     try {
       const { credential, fullName } = await getAppleCredential();
-      const cred = await signInWithCredential(auth, credential);
+      const user = await signInOrLink(
+        credential,
+        (err) => OAuthProvider.credentialFromError(err),
+        async () => (await getAppleCredential()).credential,
+      );
       // Apple sends the name only on the very first authorisation.
-      if (fullName && !cred.user.displayName) {
-        await updateProfile(cred.user, { displayName: fullName }).catch(() => {});
-      }
-      await saveProviderUser(cred.user, fullName);
+      await saveProviderUser(user, fullName).catch((err) => console.warn('[auth] profile save failed', err));
+      await announceUpgrade();
+      onClose?.();
     } catch (e: any) {
       if (e?.code !== APPLE_CANCELLED) setError(t('auth.errGeneric'));
     } finally {
+      setLoading(false);
+    }
+  };
+
+  // "Continue without an account": an anonymous Firebase user, so the rest
+  // of the app (progress, streak, bookmarks — all keyed by uid) works as is.
+  const handleGuest = async () => {
+    setError('');
+    setLoading(true);
+    try {
+      const cred = await signInAnonymously(auth);
+      await setDoc(doc(db, 'users', cred.user.uid), newGuestDoc());
+    } catch (e: any) {
+      setError(e?.code === 'auth/network-request-failed' ? t('auth.errOffline') : t('auth.errGeneric'));
       setLoading(false);
     }
   };
@@ -160,7 +251,14 @@ export default function AuthScreen() {
     header: { alignItems: 'center', gap: 6 },
     char: { width: 130, marginBottom: 8 },
     appName: { fontFamily: f.display, color: colors.text, fontSize: 34, letterSpacing: -0.6 },
-    tagline: { fontFamily: f.body, color: colors.textSub, fontSize: 17 },
+    tagline: { fontFamily: f.body, color: colors.textSub, fontSize: 17, textAlign: 'center' },
+    guestBtn: { marginTop: 10, paddingVertical: 8, paddingHorizontal: 16 },
+    guestText: { fontFamily: f.bold, color: colors.primary, fontSize: 16, textAlign: 'center', textDecorationLine: 'underline' },
+    closeBtn: {
+      position: 'absolute', top: 8, start: 16, zIndex: 2,
+      width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface,
+      alignItems: 'center', justifyContent: 'center',
+    },
 
     card: { backgroundColor: colors.surface, borderRadius: RADIUS.xl, padding: 18, gap: 12 },
     field: {
@@ -206,6 +304,18 @@ export default function AuthScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.bg}>
+        {onClose && (
+          <Pressable
+            onPress={onClose}
+            disabled={loading}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel={t('common.cancel')}
+            style={styles.closeBtn}
+          >
+            <X size={22} color={colors.text} />
+          </Pressable>
+        )}
         <KeyboardAvoidingView
           style={styles.flex}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -222,8 +332,22 @@ export default function AuthScreen() {
               </ArchCard>
               <Text style={styles.appName}>DeenQuest</Text>
               <Text style={styles.tagline}>
-                {mode === 'signin' ? t('auth.welcomeBack') : t('auth.createTagline')}
+                {mode === 'signin'
+                  ? t('auth.welcomeBack')
+                  : upgrading ? t('auth.upgradeTagline') : t('auth.createTagline')}
               </Text>
+              {/* Up here, not under the long form, so it is seen without scrolling. */}
+              {!onClose && (
+                <Pressable
+                  onPress={handleGuest}
+                  disabled={loading}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.guestBtn, pressed && { opacity: 0.7 }]}
+                >
+                  <Text style={styles.guestText}>{t('auth.guest')}</Text>
+                </Pressable>
+              )}
             </View>
 
             {/* Card */}
@@ -304,6 +428,10 @@ export default function AuthScreen() {
                 </Text>
               )}
 
+              {upgrading && mode === 'signin' && (
+                <Text style={styles.consentNotice}>{t('auth.guestSwitchNote')}</Text>
+              )}
+
               {error !== '' && <Text style={styles.error}>{error}</Text>}
 
               <Pressable
@@ -355,6 +483,17 @@ export default function AuthScreen() {
                 </View>
                 <Text style={styles.googleBtnText}>{t('auth.google')}</Text>
               </Pressable>
+
+              {/* Sign-in mode already shows this notice above the form. */}
+              {mode === 'signup' && (
+                <Text style={styles.consentNotice}>
+                  {t('auth.noticeBefore')}
+                  <Text style={styles.consentLink} onPress={() => setShowPolicy(true)} suppressHighlighting>
+                    {t('policy.title')}
+                  </Text>
+                  {t('auth.noticeAfter')}
+                </Text>
+              )}
 
               <View style={styles.switchRow}>
                 <Text style={styles.switchLabel}>

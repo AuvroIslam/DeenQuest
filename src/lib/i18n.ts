@@ -227,7 +227,7 @@ const EN = {
   // ── Auth ──────────────────────────────────────────────────────────
   'auth.welcomeBack': 'Welcome back',
   'auth.createTagline': 'Create your account',
-  'auth.name': 'Full name',
+  'auth.name': 'Name (optional)',
   'auth.email': 'Email address',
   'auth.password': 'Password',
   'auth.signIn': 'Sign in',
@@ -257,6 +257,10 @@ const EN = {
   'auth.errGoogleProgress': 'Sign-in already in progress.',
   'auth.errGooglePlay': 'Google Play Services not available.',
   'auth.errGoogleFailed': 'Google sign-in failed. Please try again.',
+  'auth.guest': 'Continue without an account',
+  'auth.upgradeTagline': 'Create an account to keep your progress',
+  'auth.guestSwitchNote': 'Signing in to an account you already have switches to that account\'s progress.',
+  'auth.errOffline': 'No connection. Try again once you are online.',
 
   // ── Goal setup ────────────────────────────────────────────────────
   'goal.bubble': 'Assalamu Alaykum! How much time can you give the Quran each day?',
@@ -513,6 +517,11 @@ const EN = {
   'pr.deleteOffline': 'No connection. Try again once you are online.',
   'pr.deleteCancelled': 'Cancelled. Nothing was deleted.',
   'pr.deleteFailed': 'Could not delete the account. Please try again.',
+  'pr.guest': 'Guest',
+  'pr.saveTitle': 'Keep your progress safe',
+  'pr.saveBody': 'Create an account to back up your reading, streak and bookmarks, and use them on another phone.',
+  'pr.deleteGuestBody': 'Your reading progress, streak, XP and bookmarks are permanently deleted. This cannot be undone.',
+  'pr.deleteAppleHint': 'You may be asked to confirm with Apple first.',
   // Levels
   'level.1': 'Seeker',
   'level.2': 'Student',
@@ -717,7 +726,7 @@ const BN: Record<StringKey, string> = {
 
   'auth.welcomeBack': 'আবার স্বাগতম',
   'auth.createTagline': 'আপনার অ্যাকাউন্ট তৈরি করুন',
-  'auth.name': 'পুরো নাম',
+  'auth.name': 'নাম (ঐচ্ছিক)',
   'auth.email': 'ইমেইল ঠিকানা',
   'auth.password': 'পাসওয়ার্ড',
   'auth.signIn': 'সাইন ইন',
@@ -745,6 +754,10 @@ const BN: Record<StringKey, string> = {
   'auth.errGoogleProgress': 'সাইন-ইন ইতিমধ্যে চলছে।',
   'auth.errGooglePlay': 'গুগল প্লে সার্ভিসেস পাওয়া যাচ্ছে না।',
   'auth.errGoogleFailed': 'গুগল সাইন-ইন ব্যর্থ হয়েছে। আবার চেষ্টা করুন।',
+  'auth.guest': 'অ্যাকাউন্ট ছাড়াই চালিয়ে যান',
+  'auth.upgradeTagline': 'অগ্রগতি সংরক্ষণ করতে অ্যাকাউন্ট তৈরি করুন',
+  'auth.guestSwitchNote': 'আগের কোনো অ্যাকাউন্টে সাইন ইন করলে সেই অ্যাকাউন্টের অগ্রগতি দেখাবে।',
+  'auth.errOffline': 'ইন্টারনেট সংযোগ নেই। অনলাইনে এসে আবার চেষ্টা করুন।',
 
   'goal.bubble': 'আসসালামু আলাইকুম! প্রতিদিন কুরআনের জন্য কতটা সময় দিতে পারবেন?',
   'goal.step': 'আপনার দৈনিক অভ্যাস',
@@ -987,6 +1000,11 @@ const BN: Record<StringKey, string> = {
   'pr.deleteOffline': 'ইন্টারনেট সংযোগ নেই। অনলাইনে এসে আবার চেষ্টা করুন।',
   'pr.deleteCancelled': 'বাতিল হয়েছে। কিছুই মোছা হয়নি।',
   'pr.deleteFailed': 'অ্যাকাউন্ট মোছা যায়নি। আবার চেষ্টা করুন।',
+  'pr.guest': 'অতিথি',
+  'pr.saveTitle': 'আপনার অগ্রগতি সুরক্ষিত রাখুন',
+  'pr.saveBody': 'অ্যাকাউন্ট তৈরি করলে আপনার পড়া, স্ট্রিক ও বুকমার্ক ব্যাকআপ থাকবে, অন্য ফোনেও ব্যবহার করতে পারবেন।',
+  'pr.deleteGuestBody': 'আপনার পড়ার অগ্রগতি, স্ট্রিক, XP ও বুকমার্ক স্থায়ীভাবে মুছে যাবে। এটি আর ফেরানো যাবে না।',
+  'pr.deleteAppleHint': 'প্রথমে Apple দিয়ে নিশ্চিত করতে বলা হতে পারে।',
   'level.1': 'অন্বেষী',
   'level.2': 'শিক্ষার্থী',
   'level.3': 'পাঠক',

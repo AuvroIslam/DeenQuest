@@ -30,16 +30,66 @@ export interface FeedStory extends StoryText {
 
 const STARTER_STORIES = STARTER as unknown as FeedStory[];
 
-function isStoryList(x: unknown): x is { stories: FeedStory[] } {
-  const s = (x as { stories?: unknown })?.stories;
-  return Array.isArray(s) && s.every((v) => v && typeof v.id === 'string' && typeof v.title === 'string');
+// ── Checking downloaded content ──────────────────────────────────────────
+// The hosted list changes without an app update, so one malformed card must
+// not take the Feed — or the app — down. Each card is checked and completed:
+// a card without its basic text is dropped, optional parts get safe defaults,
+// and a broken translation falls back to English instead of breaking the card.
+
+const isStr = (v: unknown): v is string => typeof v === 'string';
+const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter(isStr) : []);
+
+function cleanText(v: any): StoryText | null {
+  if (!v || !isStr(v.title) || !isStr(v.micro)) return null;
+  return { title: v.title, micro: v.micro, body: strList(v.body), lesson: isStr(v.lesson) ? v.lesson : '' };
+}
+
+function cleanStory(v: any): FeedStory | null {
+  const text = cleanText(v);
+  if (!text || !isStr(v.id) || !v.id) return null;
+  const i18n: Record<string, StoryText> = {};
+  if (v.i18n && typeof v.i18n === 'object') {
+    for (const [lang, tr] of Object.entries(v.i18n)) {
+      const clean = cleanText(tr);
+      if (clean) i18n[lang] = clean;
+    }
+  }
+  const sources: FeedSource[] = Array.isArray(v.sources)
+    ? v.sources
+      .filter((s: any) => s && isStr(s.label))
+      .map((s: any) => ({
+        label: s.label,
+        ...(isStr(s.grade) ? { grade: s.grade } : {}),
+        ...(isStr(s.url) ? { url: s.url } : {}),
+      }))
+    : [];
+  return {
+    ...text,
+    id: v.id,
+    pillar: isStr(v.pillar) ? v.pillar : '',
+    i18n,
+    sources,
+    ...(isStr(v.image) ? { image: v.image } : {}),
+  };
+}
+
+/** The usable stories in a downloaded or cached list, or null if it isn't one. */
+export function cleanStoryList(x: unknown): FeedStory[] | null {
+  const list = (x as { stories?: unknown })?.stories;
+  if (!Array.isArray(list)) return null;
+  const stories = list.map(cleanStory).filter((s): s is FeedStory => !!s);
+  return stories.length ? stories : null;
+}
+
+/** Forget the downloaded list; the bundled starter set takes over until the next download. */
+export function clearFeedCache(): Promise<void> {
+  return AsyncStorage.removeItem(CACHE_KEY).catch(() => {});
 }
 
 async function readCache(): Promise<FeedStory[] | null> {
   try {
     const raw = await AsyncStorage.getItem(CACHE_KEY);
-    const parsed = raw ? JSON.parse(raw) : null;
-    return isStoryList(parsed) ? parsed.stories : null;
+    return raw ? cleanStoryList(JSON.parse(raw)) : null;
   } catch {
     return null;
   }
@@ -51,10 +101,10 @@ async function download(): Promise<FeedStory[] | null> {
   try {
     const res = await fetch(`${FEED_BASE}stories.json`, { signal: ctrl.signal });
     if (!res.ok) return null;
-    const json = await res.json();
-    if (!isStoryList(json)) return null;
-    AsyncStorage.setItem(CACHE_KEY, JSON.stringify(json)).catch(() => {});
-    return json.stories;
+    const stories = cleanStoryList(await res.json());
+    if (!stories) return null;
+    AsyncStorage.setItem(CACHE_KEY, JSON.stringify({ stories })).catch(() => {});
+    return stories;
   } catch {
     return null;
   } finally {

@@ -48,6 +48,30 @@ export function newUserDoc(name: string, email: string) {
   };
 }
 
+/**
+ * Shape written for a guest ("Continue without an account"). No name, no
+ * email, and no consent record — nothing here identifies a person. Creating
+ * an account later fills those in on the same document (`attachAccount`).
+ */
+export function newGuestDoc() {
+  const { privacyAcceptedAt: _unused, ...rest } = newUserDoc('', '');
+  return { ...rest, guest: true };
+}
+
+/**
+ * A guest just created an account on the same uid: add the identity and the
+ * consent record, keep every bit of progress.
+ */
+export async function attachAccount(uid: string, name: string, email: string) {
+  await setDoc(doc(db, 'users', uid), {
+    name,
+    email,
+    guest: false,
+    privacyAcceptedAt: new Date().toISOString(),
+    lastActive: new Date().toISOString(),
+  }, { merge: true });
+}
+
 export async function getUserProfile(uid: string): Promise<UserProfile | null> {
   const snap = await getDoc(doc(db, 'users', uid));
   return snap.exists() ? ({ id: snap.id, ...snap.data() } as UserProfile) : null;

@@ -95,16 +95,28 @@ export const DEFAULT_SETTINGS: PrayerSettings = {
   alarms: {},
 };
 
+/**
+ * Coordinates are kept to 2 decimals (about 1 km): city level, as the privacy
+ * policy promises, and still far finer than prayer times need (a minute per
+ * 15–25 km). Applied on read too, so a precise fix saved by an older build is
+ * coarsened before it is used or sent anywhere.
+ */
+const coarse = (n: number) => Math.round(n * 100) / 100;
+function coarsen(loc: PrayerLocation): PrayerLocation {
+  return { ...loc, latitude: coarse(loc.latitude), longitude: coarse(loc.longitude) };
+}
+
 export async function getPrayerLocation(): Promise<PrayerLocation | null> {
   try {
     const raw = await AsyncStorage.getItem(LOC_KEY);
-    return raw ? (JSON.parse(raw) as PrayerLocation) : null;
+    return raw ? coarsen(JSON.parse(raw) as PrayerLocation) : null;
   } catch {
     return null;
   }
 }
 
-export async function setPrayerLocation(loc: PrayerLocation): Promise<void> {
+export async function setPrayerLocation(input: PrayerLocation): Promise<void> {
+  const loc = coarsen(input);
   await AsyncStorage.setItem(LOC_KEY, JSON.stringify(loc)).catch(() => {});
   for (const listener of locationListeners) {
     try { listener(loc); } catch { /* a screen's problem, not the save's */ }

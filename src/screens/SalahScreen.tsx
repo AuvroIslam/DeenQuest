@@ -21,6 +21,7 @@ import {
   alarmCount, DEFAULT_SETTINGS, getAlarmGuide, getPrayerLocation, getPrayerSettings,
   onPrayerLocationChange, PrayerAlarm, PrayerSettings, setPrayerLocation, setPrayerSettings,
 } from '../lib/prayer-storage';
+import { requestNotificationPermission } from '../lib/notifications';
 import { syncPrayerData } from '../lib/prayer-sync';
 import { alarmsSupported, alarmTimesFor, nativeRemindersAvailable, syncSalahReminders } from '../lib/salah-reminders';
 import {
@@ -114,6 +115,10 @@ export default function SalahScreen() {
   };
 
   const saveSettings = async (next: PrayerSettings) => {
+    // Turning notifications on is the one tap that may ask for permission.
+    if (next.notificationsEnabled && !settings.notificationsEnabled) {
+      await requestNotificationPermission().catch(() => false);
+    }
     setSettings(next);
     await setPrayerSettings(next);
     // Method/madhab change the times; notifications/mutes change scheduling —

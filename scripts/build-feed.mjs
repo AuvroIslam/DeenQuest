@@ -52,13 +52,33 @@ const cards = fs
   .filter((c) => fs.existsSync(path.join(IMAGES, `${c.id}.png`)))
   .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
-// Three lanes, taken in turn.
+// The opening cards: a new reader (and an App Store reviewer) meets gentle
+// stories first, not the hardest questions. The first 8 are also the bundled
+// starter set. Ids missing from the desk are skipped.
+const OPENING = [
+  'yunus-in-the-whale',
+  'why-even-a-smile-is-charity',
+  'the-ant-that-warned-its-people',
+  'the-branch-on-the-road',
+  'maryam-and-the-palm-tree',
+  'why-five-prayers-not-fifty',
+  'the-loan-sent-across-the-sea',
+  'the-day-makkah-was-forgiven',
+  'was-islam-spread-by-the-sword',
+  'the-tree-trunk-that-cried',
+  'hajar-and-the-water-in-the-desert',
+  'why-say-salam',
+];
+const opening = OPENING.map((id) => cards.find((c) => c.id === id)).filter(Boolean);
+const rest = cards.filter((c) => !OPENING.includes(c.id));
+
+// After the opening, three lanes taken in turn.
 const lanes = {
-  questions: cards.filter((c) => c.pillar === 'questions'),
-  stories: cards.filter((c) => !['questions', 'why'].includes(c.pillar)),
-  why: cards.filter((c) => c.pillar === 'why'),
+  questions: rest.filter((c) => c.pillar === 'questions'),
+  stories: rest.filter((c) => !['questions', 'why'].includes(c.pillar)),
+  why: rest.filter((c) => c.pillar === 'why'),
 };
-const order = [];
+const order = [...opening];
 while (Object.values(lanes).some((l) => l.length)) {
   for (const key of ['questions', 'stories', 'why']) {
     const next = lanes[key].shift();

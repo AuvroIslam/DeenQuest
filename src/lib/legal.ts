@@ -14,9 +14,14 @@
 
 import { Platform } from 'react-native';
 
-/** Hosted copy of the policy. Also goes in the Play Console store listing. */
-export const PRIVACY_POLICY_URL =
-  'https://auvroislam.github.io/DeenQuest/privacy-policy.html';
+/**
+ * Hosted copy of the policy, one page per platform (docs/privacy-policy.html
+ * and docs/privacy-policy-ios.html). The Android URL is in the Play Console
+ * store listing; the iOS one goes in App Store Connect → App Privacy.
+ */
+export const PRIVACY_POLICY_URL = Platform.OS === 'ios'
+  ? 'https://auvroislam.github.io/DeenQuest/privacy-policy-ios.html'
+  : 'https://auvroislam.github.io/DeenQuest/privacy-policy.html';
 
 /**
  * Public deletion-request form, for people who cannot open the app. Play's
@@ -36,7 +41,7 @@ export const APPLE_EULA_URL = 'https://www.apple.com/legal/internet-services/itu
 export const CONTACT_EMAIL = 'contact@logarithmstudio.com';
 
 /** Bumped when the policy text changes materially. */
-export const POLICY_UPDATED = '19 December 2026';
+export const POLICY_UPDATED = '22 December 2026';
 
 export interface PolicySection {
   heading: string;
@@ -56,7 +61,9 @@ const ANDROID_POLICY: PolicySection[] = [
     body: [
       '• Your name and email address, from the account you create or the Google account you sign in with.',
       '• Your reading progress, daily streak, XP, chosen plan, and bookmarks.',
+      '• Your theme and Quran translation choice, so they follow you to a new phone.',
       'This is held in Google Firebase (Authentication and Cloud Firestore) under your account.',
+      'If you continue without an account, the same progress is kept under a random guest ID with no name or email attached. Creating an account later keeps it. If a guest signs in to an account they already had instead, or removes the app, that guest progress is left unused: it has no name or email, and nothing ever reads it again.',
     ],
   },
   {
@@ -84,19 +91,20 @@ const ANDROID_POLICY: PolicySection[] = [
       '• Aladhan (aladhan.com) — prayer times for your coordinates.',
       '• AlQuran Cloud (alquran.cloud) — Quran text, translation, and transliteration.',
       '• EveryAyah (everyayah.com) — recitation audio.',
+      '• Your phone’s built-in map service — to name the city for your location (sent rounded to about 1 km) or to find a city you type.',
       'Each request to these services carries the usual technical details, such as your IP address, which they handle under their own policies.',
     ],
   },
   {
     heading: 'On your device only',
     body: [
-      'Your prayer location and settings, cached prayer times, theme, language, recitation speed, the alarms you set, and the stories you liked, saved, or already saw in the Feed are stored on the phone itself. Uninstalling DeenQuest removes them.',
+      'Your prayer location and settings, cached prayer times, language, recitation speed, the alarms you set, and the stories you liked, saved, or already saw in the Feed are stored on the phone itself. Uninstalling DeenQuest removes them.',
     ],
   },
   {
     heading: 'Deleting your account',
     body: [
-      'Open Profile → Delete Account. This permanently removes your account and everything stored with it — progress, streak, XP, and bookmarks. It cannot be undone, and it takes effect immediately.',
+      'Open Profile → Delete Account. This permanently removes your account and everything stored with it — progress, streak, XP, and bookmarks. It cannot be undone, and it takes effect immediately. Guests delete their progress the same way.',
       `If you cannot open the app, use the deletion request form linked on our web policy, or write to ${CONTACT_EMAIL} from the address you signed up with. Either way the account is deleted within 30 days.`,
       'Nothing is kept on our side afterwards — there is no backup copy and no retention period. Google Play and RevenueCat keep their record of any purchase under their own policies, as payment records must be kept. Deleting your account does not cancel a subscription; cancel it in the Play Store first.',
     ],
@@ -146,7 +154,7 @@ const IOS_POLICY: PolicySection[] = ANDROID_POLICY
         return {
           ...sec,
           body: [
-            'Open Profile → Delete Account. This permanently removes your account and everything stored with it — progress, streak, XP, and bookmarks — and, if you signed in with Apple, revokes DeenQuest’s access to your Apple ID. It cannot be undone, and it takes effect immediately.',
+            'Open Profile → Delete Account. This permanently removes your account and everything stored with it — progress, streak, XP, and bookmarks — and, if you signed in with Apple, revokes DeenQuest’s access to your Apple ID. It cannot be undone, and it takes effect immediately. Guests delete their progress the same way.',
             sec.body[1],
             'Nothing is kept on our side afterwards — there is no backup copy and no retention period.',
           ],

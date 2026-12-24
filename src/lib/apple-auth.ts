@@ -10,7 +10,7 @@
 
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
-import { OAuthProvider, revokeAccessToken, type Auth, type OAuthCredential } from 'firebase/auth';
+import { OAuthProvider, type Auth, type OAuthCredential } from 'firebase/auth';
 import { Platform } from 'react-native';
 
 export const APPLE_PROVIDER_ID = 'apple.com';
@@ -58,8 +58,39 @@ export async function getAppleCredential(): Promise<AppleSignInResult> {
   return { credential, fullName, authorizationCode: res.authorizationCode ?? null };
 }
 
-/** Best effort: a failed revoke must not block the account deletion itself. */
-export async function revokeAppleToken(auth: Auth, authorizationCode: string | null): Promise<void> {
-  if (!authorizationCode) return;
-  await revokeAccessToken(auth, authorizationCode).catch(() => {});
+/**
+ * Revoke DeenQuest's access to the person's Apple ID, so the app disappears
+ * from Settings → Apple Account → Sign in with Apple.
+ *
+ * Firebase JS's own `revokeAccessToken` labels whatever it is given as an
+ * ACCESS_TOKEN, but what the Apple sheet hands back is a one-time
+ * *authorization code*. Identity Toolkit takes that as token type CODE (what
+ * Firebase's native iOS SDK sends from `revokeToken(withAuthorizationCode:)`),
+ * so the request is made here directly. Firebase then exchanges the code with
+ * Apple using the "OAuth code flow" key set in the console, and revokes it.
+ *
+ * Best effort: a failed revoke must not block the account deletion itself.
+ * Returns whether it worked, and says why in the log when it did not.
+ */
+export async function revokeAppleToken(auth: Auth, authorizationCode: string | null): Promise<boolean> {
+  if (!authorizationCode || !auth.currentUser) return false;
+  try {
+    const idToken = await auth.currentUser.getIdToken();
+    const res = await fetch(
+      `https://identitytoolkit.googleapis.com/v2/accounts:revokeToken?key=${auth.app.options.apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ providerId: APPLE_PROVIDER_ID, tokenType: 'CODE', token: authorizationCode, idToken }),
+      },
+    );
+    if (!res.ok) {
+      console.warn(`[apple] token revoke failed: ${res.status} ${await res.text().catch(() => '')}`);
+      return false;
+    }
+    return true;
+  } catch (e: any) {
+    console.warn(`[apple] token revoke failed: ${e?.message ?? e}`);
+    return false;
+  }
 }

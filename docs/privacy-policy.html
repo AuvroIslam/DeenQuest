@@ -40,7 +40,7 @@
 <body>
 <main>
   <h1>DeenQuest — Privacy Policy</h1>
-  <p class="updated">Last updated 19 December 2026</p>
+  <p class="updated">Last updated 22 December 2026</p>
 
   <h2>The short version</h2>
   <p>DeenQuest keeps your Quran reading progress, your account, and whether you bought Premium, and nothing else.
@@ -50,8 +50,13 @@
   <ul>
     <li>Your name and email address, from the account you create or the Google account you sign in with.</li>
     <li>Your reading progress, daily streak, XP, chosen plan, and bookmarks.</li>
+    <li>Your theme and Quran translation choice, so they follow you to a new phone.</li>
   </ul>
   <p>This is held in Google Firebase (Authentication and Cloud Firestore) under your account.</p>
+  <p>If you continue without an account, the same progress is kept under a random guest ID with no
+     name or email attached. Creating an account later keeps it. If a guest signs in to an account they
+     already had instead, or removes the app, that guest progress is left unused: it has no name or email,
+     and nothing ever reads it again.</p>
 
   <h2>Your location</h2>
   <p>Prayer times depend on where you are. If you allow it, DeenQuest reads your approximate device location (city level, never your precise position) —
@@ -80,19 +85,20 @@
     <li><strong>Aladhan</strong> (aladhan.com) — prayer times for your coordinates.</li>
     <li><strong>AlQuran Cloud</strong> (alquran.cloud) — Quran text, translation, and transliteration.</li>
     <li><strong>EveryAyah</strong> (everyayah.com) — recitation audio.</li>
+    <li><strong>Your phone’s built-in map service</strong> — to name the city for your location (sent rounded to about 1 km) or to find a city you type.</li>
   </ul>
   <p>Each request to these services carries the usual technical details, such as your IP address,
      which they handle under their own policies.</p>
 
   <h2>On your device only</h2>
-  <p>Your prayer location and settings, cached prayer times, theme, language, recitation speed, the alarms
+  <p>Your prayer location and settings, cached prayer times, language, recitation speed, the alarms
      you set, and the stories you liked, saved, or already saw in the Feed are stored on the phone itself. Uninstalling DeenQuest removes them.</p>
 
   <h2 id="delete">Deleting your account</h2>
   <div class="card">
     <p><strong>In the app:</strong> open <strong>Profile → Delete Account</strong>. This permanently
        removes your account and everything stored with it — progress, streak, XP, and bookmarks.
-       It cannot be undone, and it takes effect immediately.</p>
+       It cannot be undone, and it takes effect immediately. Guests delete their progress the same way.</p>
     <p><strong>Without the app:</strong> submit the
        <a href="https://forms.gle/XXZd6pvTAGtiYUtW7">account deletion request form</a>, or write to
        <a href="mailto:contact@logarithmstudio.com">contact@logarithmstudio.com</a> from the address

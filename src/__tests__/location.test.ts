@@ -55,7 +55,8 @@ describe('followDeviceLocation', () => {
 
     expect(moved?.label).toBe('Khulna, BD');
     const saved = await storage.getPrayerLocation();
-    expect(saved).toMatchObject({ ...KHULNA, label: 'Khulna, BD', source: 'gps' });
+    // Saved at city level (2 decimals), as the privacy policy promises.
+    expect(saved).toMatchObject({ latitude: 22.85, longitude: 89.54, label: 'Khulna, BD', source: 'gps' });
   });
 
   it('treats a location saved by an older build as following the phone', async () => {

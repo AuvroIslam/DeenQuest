@@ -17,6 +17,7 @@ import {
   reauthenticateWithCredential, signOut,
 } from 'firebase/auth';
 import PrivacyPolicyModal from '../components/PrivacyPolicyModal';
+import AuthScreen from './AuthScreen';
 import { APPLE_CANCELLED, APPLE_PROVIDER_ID, getAppleCredential, revokeAppleToken } from '../lib/apple-auth';
 import { PremiumCard } from '../components/PremiumCard';
 import { ALL_FREE } from '../context/PremiumContext';
@@ -63,7 +64,7 @@ const BADGES = [
 ];
 
 export default function ProfileScreen() {
-  const { uid, user } = useAuth();
+  const { uid, user, isGuest } = useAuth();
   const {
     isDark, colors, toggleTheme, translationId, setTranslationId,
     hapticsEnabled, toggleHaptics, lang, setLang, t,
@@ -84,6 +85,7 @@ export default function ProfileScreen() {
   const [deletePassword, setDeletePassword] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [showUpgrade, setShowUpgrade] = useState(false);
 
   // Which credential a re-authentication would need. Firebase refuses to
   // delete an account on a session older than a few minutes, and the two
@@ -95,13 +97,15 @@ export default function ProfileScreen() {
 
   useFocusEffect(useCallback(() => {
     if (!uid) return;
+    // isGuest is a dependency so the card refreshes right after a guest
+    // creates an account (same uid, new name).
     getUserProfile(uid)
       .then((data) => { if (data) setProfile(data as Profile); })
       .catch(() => {})
       .finally(() => setLoading(false));
     getBookmarks(uid).then(setBookmarks).catch(() => {});
     getSurahList().then(setSurahList).catch(() => {});
-  }, [uid]));
+  }, [uid, isGuest]));
 
   const confirmSignOut = async () => {
     triggerHaptic(hapticsEnabled, 'heavy');
@@ -162,6 +166,27 @@ export default function ProfileScreen() {
   const confirmDelete = async () => {
     if (!uid || deleting) return;
     setDeleteError('');
+
+    // A guest has nothing to re-authenticate with: wipe the data, then the
+    // anonymous user. If Firebase wants a fresher session for that last step,
+    // signing out is enough — the data is already gone and the anonymous
+    // account can never be signed into again.
+    if (isGuest) {
+      setDeleting(true);
+      triggerHaptic(hapticsEnabled, 'heavy');
+      try {
+        // Firestore deletes wait for the server, so offline they would spin
+        // forever. A forced token refresh fails fast without a network.
+        await auth.currentUser!.getIdToken(true);
+        await deleteAllUserData(uid);
+        await deleteUser(auth.currentUser!).catch(() => signOut(auth));
+      } catch (e: any) {
+        setDeleteError(e?.code === 'auth/network-request-failed' ? t('pr.deleteOffline') : t('pr.deleteFailed'));
+      }
+      setDeleting(false);
+      return;
+    }
+
     if (signedInWithPassword && !deletePassword) {
       setDeleteError(t('pr.deleteNeedPassword'));
       return;
@@ -263,11 +288,13 @@ export default function ProfileScreen() {
             <View style={styles.profileCard}>
               <View style={styles.avatar}>
                 <Text style={styles.avatarInitial}>
-                  {(user?.displayName ?? user?.email ?? '?').trim().charAt(0).toUpperCase()}
+                  {(isGuest ? t('pr.guest') : user?.displayName ?? user?.email ?? '?').trim().charAt(0).toUpperCase()}
                 </Text>
               </View>
               <View style={styles.profileInfo}>
-                <Text style={styles.displayName}>{user?.displayName ?? user?.email?.split('@')[0] ?? t('pr.myAccount')}</Text>
+                <Text style={styles.displayName}>
+                  {isGuest ? t('pr.guest') : user?.displayName ?? user?.email?.split('@')[0] ?? t('pr.myAccount')}
+                </Text>
                 <View style={styles.levelRow}>
                   <View style={styles.levelBadge}>
                     <Star size={11} color={colors.white} fill={colors.white} />
@@ -281,6 +308,20 @@ export default function ProfileScreen() {
                 <Text style={styles.xpLabel}>{xp.toLocaleString()} / {next === Infinity ? '∞' : next.toLocaleString()} XP</Text>
               </View>
             </View>
+
+            {/* Guests: the one place that offers an account, and says why. */}
+            {isGuest && (
+              <View style={styles.saveCard}>
+                <Text style={styles.saveTitle}>{t('pr.saveTitle')}</Text>
+                <Text style={styles.saveBody}>{t('pr.saveBody')}</Text>
+                <Pressable
+                  onPress={() => setShowUpgrade(true)}
+                  style={({ pressed }) => [styles.saveBtn, pressed && DEPTH.buttonPressed]}
+                >
+                  <Text style={styles.saveBtnText}>{t('auth.create')}</Text>
+                </Pressable>
+              </View>
+            )}
 
             {/* Stats */}
             <View style={styles.statsRow}>
@@ -467,10 +508,13 @@ export default function ProfileScreen() {
 
             {/* Account */}
             <View style={{ paddingHorizontal: 16, marginBottom: 32, gap: 10 }}>
-              <Pressable onPress={() => setShowSignOutModal(true)} style={({ pressed }) => [styles.signOutBtn, pressed && DEPTH.buttonPressed]}>
-                <LogOut size={18} color={colors.primary} />
-                <Text style={styles.signOutText}>{t('pr.signOut')}</Text>
-              </Pressable>
+              {/* Signing a guest out would strand their progress for good. */}
+              {!isGuest && (
+                <Pressable onPress={() => setShowSignOutModal(true)} style={({ pressed }) => [styles.signOutBtn, pressed && DEPTH.buttonPressed]}>
+                  <LogOut size={18} color={colors.primary} />
+                  <Text style={styles.signOutText}>{t('pr.signOut')}</Text>
+                </Pressable>
+              )}
               <Pressable
                 onPress={() => setShowDeleteModal(true)}
                 style={({ pressed }) => [styles.deleteBtn, pressed && DEPTH.buttonPressed]}
@@ -552,9 +596,9 @@ export default function ProfileScreen() {
                 <Trash2 size={26} color={colors.error} />
               </View>
               <Text style={styles.modalTitle}>{t('pr.deleteQ')}</Text>
-              <Text style={styles.modalBody}>{t('pr.deleteBody')}</Text>
+              <Text style={styles.modalBody}>{t(isGuest ? 'pr.deleteGuestBody' : 'pr.deleteBody')}</Text>
 
-              {signedInWithPassword ? (
+              {isGuest ? null : signedInWithPassword ? (
                 <TextInput
                   style={styles.deleteInput}
                   placeholder={t('pr.deletePassword')}
@@ -566,7 +610,9 @@ export default function ProfileScreen() {
                   editable={!deleting}
                 />
               ) : (
-                <Text style={styles.deleteHint}>{t('pr.deleteGoogleHint')}</Text>
+                <Text style={styles.deleteHint}>
+                  {t(signedInWithApple ? 'pr.deleteAppleHint' : 'pr.deleteGoogleHint')}
+                </Text>
               )}
 
               {!!deleteError && <Text style={styles.deleteError}>{deleteError}</Text>}
@@ -592,15 +638,22 @@ export default function ProfileScreen() {
                 <Text style={styles.modalCancelText}>{t('common.cancel')}</Text>
               </Pressable>
 
-              <Pressable onPress={() => Linking.openURL(DELETE_ACCOUNT_URL).catch(() => {})} hitSlop={8}>
-                <Text style={styles.deleteWebLink}>{t('pr.deleteWeb')}</Text>
-              </Pressable>
+              {!isGuest && (
+                <Pressable onPress={() => Linking.openURL(DELETE_ACCOUNT_URL).catch(() => {})} hitSlop={8}>
+                  <Text style={styles.deleteWebLink}>{t('pr.deleteWeb')}</Text>
+                </Pressable>
+              )}
             </Pressable>
           </Pressable>
         </Modal>
       </ScrollView>
 
       {showPolicy && <PrivacyPolicyModal onClose={() => setShowPolicy(false)} />}
+
+      {/* Guest → account. Every path links to this uid, so nothing is lost. */}
+      <Modal visible={showUpgrade} animationType="slide" onRequestClose={() => setShowUpgrade(false)}>
+        <AuthScreen onClose={() => setShowUpgrade(false)} />
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -649,6 +702,15 @@ function makeStyles(colors: AppColors, lang: string) {
     xpBarBg: { height: 6, backgroundColor: colors.raised, borderRadius: RADIUS.full, overflow: 'hidden', marginTop: 2 },
     xpBarFill: { height: '100%', backgroundColor: colors.primary, borderRadius: RADIUS.full },
     xpLabel: { fontFamily: f.semi, fontSize: 12, color: colors.textMuted },
+
+    saveCard: {
+      marginHorizontal: 20, marginBottom: 12, gap: 6,
+      backgroundColor: colors.surface, borderRadius: RADIUS.lg, padding: 18,
+    },
+    saveTitle: { fontFamily: f.displayBold, fontSize: 18, color: colors.text },
+    saveBody: { fontFamily: f.body, fontSize: 14, lineHeight: 20, color: colors.textSub },
+    saveBtn: { ...flatBtn, marginTop: 8, backgroundColor: colors.primary },
+    saveBtnText: { fontFamily: f.bold, fontSize: 16, color: colors.onPrimary },
 
     statsRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, marginBottom: 24 },
     statChip: { flex: 1, alignItems: 'center', gap: 2, borderRadius: RADIUS.lg, paddingVertical: 16, backgroundColor: colors.surface },
